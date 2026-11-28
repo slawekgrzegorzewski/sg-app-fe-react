@@ -40,7 +40,7 @@ beforeEach(() => {
 test('saves a shared connection with a masked token and refreshes the configuration', async () => {
     configured = false;
     save.mockResolvedValue({});
-    render(<KsefImportPanel onImported={onImported} />);
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
     fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
     expect(screen.queryByRole('button', {name: 'Pobierz faktury z KSeF'})).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/token/i)).not.toBeInTheDocument();
@@ -68,7 +68,7 @@ test('starts purchase import and refreshes documents when background import fini
         run = {...pending};
         return {data: {startKsefImport: run}};
     });
-    const view = render(<KsefImportPanel onImported={onImported} />);
+    const view = render(<KsefImportPanel month="2026-11" onImported={onImported} />);
     fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
     fireEvent.change(screen.getByLabelText('Zapis w KSeF od'), {target: {value: '2026-11-01'}});
     fireEvent.change(screen.getByLabelText('Zapis w KSeF do'), {target: {value: '2026-11-02'}});
@@ -79,8 +79,37 @@ test('starts purchase import and refreshes documents when background import fini
     await waitFor(() => expect(startPolling).toHaveBeenCalledWith(3000));
     expect(screen.getByRole('button', {name: 'Import w toku'})).toBeDisabled();
     run = {...pending, status: KsefImportStatus.Completed, importedCount: 1, reviewCount: 1};
-    view.rerender(<KsefImportPanel onImported={onImported} />);
+    view.rerender(<KsefImportPanel month="2026-11" onImported={onImported} />);
     await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Sprawdź zaliczkę')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Pobierz XML'})).toBeInTheDocument();
+});
+
+
+test('fills the selected ledger month and resets dates only when that month changes', () => {
+    const view = render(<KsefImportPanel month="2024-02" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    expect(screen.getByLabelText('Zapis w KSeF od')).toHaveValue('2024-02-01');
+    expect(screen.getByLabelText('Zapis w KSeF do')).toHaveValue('2024-02-29');
+    fireEvent.change(screen.getByLabelText('Zapis w KSeF do'), {target: {value: '2024-02-20'}});
+    view.rerender(<KsefImportPanel month="2024-02" onImported={onImported} />);
+    expect(screen.getByLabelText('Zapis w KSeF do')).toHaveValue('2024-02-20');
+    view.rerender(<KsefImportPanel month="2025-02" onImported={onImported} />);
+    expect(screen.getByLabelText('Zapis w KSeF od')).toHaveValue('2025-02-01');
+    expect(screen.getByLabelText('Zapis w KSeF do')).toHaveValue('2025-02-28');
+});
+
+test('caps the requested period at today while retaining the end of month in the form', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const month = today.slice(0, 7);
+    const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0))
+            .toISOString().slice(0, 10);
+    start.mockResolvedValue({data: null});
+    render(<KsefImportPanel month={month} onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    expect(screen.getByLabelText('Zapis w KSeF do')).toHaveValue(lastDay);
+    fireEvent.click(screen.getByRole('button', {name: 'Pobierz faktury z KSeF'}));
+    await waitFor(() => expect(start).toHaveBeenCalledWith({variables: {input: {
+        dateFrom: `${month}-01`, dateTo: today, direction: KsefInvoiceDirection.Purchase,
+    }}}));
 });

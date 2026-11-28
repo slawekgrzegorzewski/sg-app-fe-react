@@ -424,6 +424,11 @@ Token KSeF jest przesyłany podczas zapisu i przechowywany na serwerze w postaci
 po zakończeniu lub przerwaniu odświeżamy również dokumenty księgowe.
 
 Panel jest domyślnie zwinięty, aby lista importowanych faktur nie przesłaniała KPiR.
+Pola okresu są wypełniane pierwszym i ostatnim dniem miesiąca wybranego w KPiR.
+Zmiana miesiąca ustawia oba pola ponownie; zwykłe odświeżenie danych zachowuje ręczne
+poprawki dat. Jeśli koniec okresu przypada w przyszłości, do backendu wysyłamy zakres
+do bieżącego dnia w UTC, zgodnie z walidacją API. Okres zaczynający się w przyszłości
+nie pozwala uruchomić importu.
 Wybór zakupów/sprzedaży dotyczy odczytu już wystawionych faktur. Daty formularza
 określają trwały zapis w KSeF w UTC, a data dokumentu księgowego pochodzi z faktury.
 Faktury nierozpoznane lub o niespójnych kwotach pokazujemy z uzasadnieniem i XML-em.

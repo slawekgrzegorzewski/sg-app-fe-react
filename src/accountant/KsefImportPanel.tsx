@@ -29,12 +29,22 @@ const statusLabels = {
 };
 
 type KsefImportPanelProps = {
+    month: string;
     onImported: () => Promise<unknown>;
 };
 
-export function KsefImportPanel({onImported}: KsefImportPanelProps) {
-    const [dateFrom, setDateFrom] = useState(dayjs().startOf('month').format('YYYY-MM-DD'));
-    const [dateTo, setDateTo] = useState(dayjs().format('YYYY-MM-DD'));
+export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
+    const monthStart = `${month}-01`;
+    const monthEnd = dayjs(monthStart).endOf('month').format('YYYY-MM-DD');
+    const [dateFrom, setDateFrom] = useState(monthStart);
+    const [dateTo, setDateTo] = useState(monthEnd);
+    const today = new Date().toISOString().slice(0, 10);
+    const effectiveDateTo = dateTo > today ? today : dateTo;
+
+    useEffect(() => {
+        setDateFrom(monthStart);
+        setDateTo(monthEnd);
+    }, [monthStart, monthEnd]);
     const [direction, setDirection] = useState(KsefInvoiceDirection.Purchase);
     const [selectedId, setSelectedId] = useState('all');
     const [page, setPage] = useState(0);
@@ -120,7 +130,7 @@ export function KsefImportPanel({onImported}: KsefImportPanelProps) {
     async function start() {
         setMessage('');
         try {
-            const response = await startImport({variables: {input: {dateFrom, dateTo, direction}}});
+            const response = await startImport({variables: {input: {dateFrom, dateTo: effectiveDateTo, direction}}});
             const run = response.data?.startKsefImport;
             if (run) {
                 observed.current.set(run.publicId, run.status);
@@ -240,6 +250,7 @@ export function KsefImportPanel({onImported}: KsefImportPanelProps) {
                         <Typography variant="body2" color="text.secondary">
                             Wybierz okres zapisania faktur w KSeF (do 100 dni). Data dokumentu pochodzi z faktury.
                             Importowane dokumenty wymagają osobnej decyzji o ujęciu w KPiR.
+                            Jeśli koniec okresu jest w przyszłości, pobieramy faktury do dzisiaj.
                         </Typography>
                         <Stack direction={{xs: 'column', sm: 'row'}} gap={2}>
                             <TextField
@@ -272,7 +283,7 @@ export function KsefImportPanel({onImported}: KsefImportPanelProps) {
                         </Stack>
                         <Button
                             variant="outlined"
-                            disabled={busy || editing || !dateFrom || !dateTo || dateFrom > dateTo}
+                            disabled={busy || editing || !dateFrom || !dateTo || dateFrom > effectiveDateTo}
                             onClick={() => void start()}
                         >
                             {busy ? 'Import w toku' : 'Pobierz faktury z KSeF'}
