@@ -25,15 +25,55 @@ query GetKsefImports {
     }
 }
 
-query GetKsefImportInvoices($importPublicId: UUID, $page: Int! = 0) {
-    ksefImportInvoices(importPublicId: $importPublicId, page: $page) {
+query GetKsefImportInvoices($importPublicId: UUID, $page: Int! = 0, $statuses: [KsefInvoiceStatus!]) {
+    ksefImportInvoices(importPublicId: $importPublicId, page: $page, statuses: $statuses) {
         publicId
         ksefNumber
         invoiceNumber
         invoiceType
+        direction
+        counterparty {
+            name
+            address
+            taxId
+            suggestedPublicId
+        }
         status
         reviewReason
         accountingDocumentPublicId
+    }
+}
+
+query KsefCounterparties {
+    counterparties {
+        publicId
+        name
+        kind
+        address
+        taxId
+        active
+    }
+}
+
+mutation ApproveKsefInvoice($publicId: UUID!, $counterpartyPublicId: UUID) {
+    approveKsefInvoice(publicId: $publicId, counterpartyPublicId: $counterpartyPublicId) {
+        publicId
+        status
+        accountingDocumentPublicId
+    }
+}
+
+mutation RejectKsefInvoice($publicId: UUID!) {
+    rejectKsefInvoice(publicId: $publicId) {
+        publicId
+        status
+    }
+}
+
+mutation RestoreKsefInvoice($publicId: UUID!) {
+    restoreKsefInvoice(publicId: $publicId) {
+        publicId
+        status
     }
 }
 

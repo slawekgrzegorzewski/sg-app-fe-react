@@ -1,9 +1,11 @@
 import {useEffect, useRef, useState} from 'react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
-import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, MenuItem, Stack, TextField, Typography} from '@mui/material';
+import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
 import dayjs from 'dayjs';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import {
+    ApproveKsefInvoice,
+    CounterpartyKind,
     DeleteKsefConnection,
     DownloadKsefInvoiceXml,
     DownloadKsefInvoiceXmlQuery,
@@ -11,10 +13,14 @@ import {
     GetKsefImportInvoicesQuery,
     GetKsefImports,
     GetKsefImportsQuery,
+    KsefCounterparties,
+    KsefCounterpartiesQuery,
     KsefEnvironment,
     KsefImportStatus,
     KsefInvoiceDirection,
     KsefInvoiceStatus,
+    RejectKsefInvoice,
+    RestoreKsefInvoice,
     SaveKsefConnection,
     StartKsefImport,
     StartKsefImportMutation,
@@ -27,6 +33,168 @@ const statusLabels = {
     [KsefImportStatus.Completed]: 'Zakończony',
     [KsefImportStatus.Failed]: 'Przerwany',
 };
+
+const invoiceStatusFilters = {
+    pending: [KsefInvoiceStatus.Downloaded, KsefInvoiceStatus.ReviewRequired],
+    imported: [KsefInvoiceStatus.Imported],
+    rejected: [KsefInvoiceStatus.Rejected],
+};
+
+type InvoiceStatusFilter = keyof typeof invoiceStatusFilters;
+type Invoice = GetKsefImportInvoicesQuery['ksefImportInvoices'][number];
+type Counterparties = KsefCounterpartiesQuery['counterparties'];
+type Decision = 'approve' | 'reject' | 'restore';
+
+function availableCounterparties(
+        invoice: Invoice,
+        counterparties: Counterparties) {
+    const kind = invoice.direction === KsefInvoiceDirection.Purchase
+            ? CounterpartyKind.Supplier
+            : CounterpartyKind.Client;
+    return counterparties.filter(party => party.active && party.kind === kind);
+}
+
+function canApprove(invoice: Invoice) {
+    return invoice.status === KsefInvoiceStatus.Downloaded && !!invoice.counterparty;
+}
+
+function canReject(invoice: Invoice) {
+    return invoice.status === KsefInvoiceStatus.Downloaded || invoice.status === KsefInvoiceStatus.ReviewRequired;
+}
+
+type KsefInvoiceRowProps = {
+    invoice: Invoice;
+    counterparties: Counterparties;
+    counterpartyPublicId: string;
+    onCounterpartyChange: (publicId: string) => void;
+    checked: boolean;
+    onCheck: (checked: boolean) => void;
+    onDecision: (decision: Decision) => Promise<void>;
+    onDownload: (publicId: string) => Promise<void>;
+    decisionPending: boolean;
+    downloading: boolean;
+};
+
+function KsefInvoiceRow({
+    invoice,
+    counterparties,
+    counterpartyPublicId,
+    onCounterpartyChange,
+    checked,
+    onCheck,
+    onDecision,
+    onDownload,
+    decisionPending,
+    downloading,
+}: KsefInvoiceRowProps) {
+    const preview = invoice.counterparty;
+    const alternatives = availableCounterparties(invoice, counterparties);
+    const suggestion = alternatives.find(party => party.publicId === preview?.suggestedPublicId);
+    const selected = alternatives.find(party => party.publicId === counterpartyPublicId);
+    const compared = selected ?? suggestion;
+    const differences = preview && compared
+            ? (['name', 'address', 'taxId'] as const).filter(field => preview[field].trim() !== compared[field].trim())
+            : [];
+    const fieldLabels = {name: 'Nazwa', address: 'Adres', taxId: 'NIP / identyfikator'};
+    const pending = invoice.status === KsefInvoiceStatus.Downloaded;
+    const review = invoice.status === KsefInvoiceStatus.ReviewRequired;
+
+    return (
+        <Stack spacing={1} sx={{overflowWrap: 'anywhere', borderBottom: 1, borderColor: 'divider', pb: 2}}>
+            {canReject(invoice)
+                    ? (
+                        <FormControlLabel
+                            label={invoice.invoiceNumber}
+                            control={
+                                <Checkbox
+                                    checked={checked}
+                                    disabled={decisionPending}
+                                    onChange={(_, nextChecked) => onCheck(nextChecked)}
+                                />
+                            }
+                        />
+                    )
+                    : <Typography>{invoice.invoiceNumber}</Typography>}
+            <Typography variant="caption">{invoice.ksefNumber}</Typography>
+            {pending && preview && (
+                <>
+                    <TextField
+                        select
+                        label="Dane kontrahenta"
+                        slotProps={{
+                            select: {displayEmpty: true},
+                            inputLabel: {shrink: true},
+                        }}
+                        value={counterpartyPublicId}
+                        onChange={event => onCounterpartyChange(event.target.value)}
+                        disabled={decisionPending}
+                    >
+                        <MenuItem value="">Użyj danych z KSeF</MenuItem>
+                        {counterpartyPublicId && !selected && (
+                            <MenuItem value={counterpartyPublicId} disabled>Wybrany kontrahent jest niedostępny</MenuItem>
+                        )}
+                        {alternatives.map(party => (
+                            <MenuItem key={party.publicId} value={party.publicId}>
+                                {party.name}{party.taxId ? ' · ' + party.taxId : ''}
+                            </MenuItem>
+                        ))}
+                    </TextField>
+                    <Typography variant="body2">
+                        Dane z KSeF: {[preview.name, preview.address, preview.taxId].filter(Boolean).join(' · ') || 'brak'}
+                    </Typography>
+                    {compared && differences.length > 0 && (
+                        <Stack spacing={0.5} aria-label="Porównanie danych kontrahenta">
+                            <Typography variant="body2" fontWeight={600}>Różnice w danych kontrahenta</Typography>
+                            {differences.map(field => (
+                                <Typography key={field} variant="body2">
+                                    {fieldLabels[field]}: KSeF „{preview[field] || 'brak'}” · katalog „{compared[field] || 'brak'}”
+                                </Typography>
+                            ))}
+                        </Stack>
+                    )}
+                </>
+            )}
+            {review && <Alert severity="warning">{invoice.reviewReason}</Alert>}
+            {invoice.status === KsefInvoiceStatus.Imported && (
+                <Typography variant="body2">Dokument dostępny w dokumentach księgowych.</Typography>
+            )}
+            {invoice.status === KsefInvoiceStatus.Rejected && (
+                <Typography variant="body2">Faktura odrzucona.</Typography>
+            )}
+            <Stack direction="row" gap={1} flexWrap="wrap">
+                {pending && preview && (
+                    <Button
+                        variant="outlined"
+                        disabled={decisionPending}
+                        onClick={() => void onDecision('approve')}
+                    >
+                        Importuj do księgowości
+                    </Button>
+                )}
+                {(pending || review) && (
+                    <Button
+                        color="error"
+                        disabled={decisionPending}
+                        onClick={() => void onDecision('reject')}
+                    >
+                        Odrzuć
+                    </Button>
+                )}
+                {invoice.status === KsefInvoiceStatus.Rejected && (
+                    <Button
+                        disabled={decisionPending}
+                        onClick={() => void onDecision('restore')}
+                    >
+                        Cofnij odrzucenie
+                    </Button>
+                )}
+                <Button disabled={downloading} onClick={() => void onDownload(invoice.publicId)}>
+                    Pobierz XML
+                </Button>
+            </Stack>
+        </Stack>
+    );
+}
 
 type KsefImportPanelProps = {
     month: string;
@@ -48,6 +216,11 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
     const [direction, setDirection] = useState(KsefInvoiceDirection.Purchase);
     const [selectedId, setSelectedId] = useState('all');
     const [page, setPage] = useState(0);
+    const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>('pending');
+    const [checkedInvoices, setCheckedInvoices] = useState(new Map<string, Invoice>());
+    const [counterpartyChoices, setCounterpartyChoices] = useState<Record<string, string>>({});
+    const [decisionPending, setDecisionPending] = useState(false);
+    const [decisionResult, setDecisionResult] = useState('');
     const [message, setMessage] = useState('');
     const [downloadingId, setDownloadingId] = useState('');
     const [editing, setEditing] = useState(false);
@@ -61,14 +234,31 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
             GetKsefImports,
             {fetchPolicy: 'network-only'});
     const [startImport, startState] = useMutation<StartKsefImportMutation>(StartKsefImport);
+    const [approveInvoice] = useMutation(ApproveKsefInvoice);
+    const [rejectInvoice] = useMutation(RejectKsefInvoice);
+    const [restoreInvoice] = useMutation(RestoreKsefInvoice);
+    const catalogue = useQuery<KsefCounterpartiesQuery>(KsefCounterparties);
     const invoices = useQuery<GetKsefImportInvoicesQuery>(
             GetKsefImportInvoices,
-            {variables: {importPublicId: selectedId === 'all' ? null : selectedId, page}, skip: !selectedId, fetchPolicy: 'network-only'});
+            {
+                variables: {
+                    importPublicId: selectedId === 'all' ? null : selectedId,
+                    page,
+                    statuses: invoiceStatusFilters[statusFilter],
+                },
+                skip: !selectedId,
+                fetchPolicy: 'network-only',
+            });
+    const catalogueEntries = catalogue.data?.counterparties ?? [];
+    const visibleInvoices = invoices.data?.ksefImportInvoices ?? [];
+    const selectableOnPage = visibleInvoices.filter(canReject);
+    const selectedOnPage = selectableOnPage.filter(invoice => checkedInvoices.has(invoice.publicId)).length;
+    const selectedInvoices = Array.from(checkedInvoices.values());
+    const selectedForApproval = selectedInvoices.filter(canApprove);
+    const decisionsDisabled = decisionPending || !!catalogue.loading;
     const runs = data?.ksefImports ?? [];
     const active = runs.some(run => run.status === KsefImportStatus.Pending || run.status === KsefImportStatus.Running);
     const observed = useRef(new Map<string, string>());
-    const onImportedRef = useRef(onImported);
-    onImportedRef.current = onImported;
     const invoiceRefetch = invoices.refetch;
     const busy = startState.loading || active;
 
@@ -87,7 +277,6 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
             observed.current.set(run.publicId, run.status);
             if (previous && previous !== run.status
                     && (run.status === KsefImportStatus.Completed || run.status === KsefImportStatus.Failed)) {
-                void onImportedRef.current().catch(() => setMessage('Odśwież listę dokumentów księgowych.'));
                 if (selectedId === run.publicId || selectedId === 'all') {
                     void invoiceRefetch().catch(() => setMessage('Odśwież wynik importu.'));
                 }
@@ -135,11 +324,87 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
             if (run) {
                 observed.current.set(run.publicId, run.status);
                 setSelectedId(run.publicId);
+                setCheckedInvoices(new Map());
                 setPage(0);
             }
             await refetch();
         } catch (failure) {
             setMessage(failure instanceof Error ? failure.message : 'Nie udało się uruchomić importu.');
+        }
+    }
+
+    function chooseCounterparty(invoice: Invoice) {
+        const chosen = counterpartyChoices[invoice.publicId];
+        if (chosen !== undefined) {
+            return chosen || undefined;
+        }
+        return availableCounterparties(invoice, catalogueEntries)
+                .find(party => party.publicId === invoice.counterparty?.suggestedPublicId)?.publicId;
+    }
+
+    function checkInvoices(
+            entries: Invoice[],
+            checked: boolean) {
+        setCheckedInvoices(previous => {
+            const next = new Map(previous);
+            for (const invoice of entries) {
+                if (checked) {
+                    next.set(invoice.publicId, invoice);
+                } else {
+                    next.delete(invoice.publicId);
+                }
+            }
+            return next;
+        });
+    }
+
+    async function decide(
+            decision: Decision,
+            entries: Invoice[],
+            bulk = false) {
+        setDecisionPending(true);
+        setMessage('');
+        setDecisionResult('');
+        const succeeded: Invoice[] = [];
+        const failures: string[] = [];
+        try {
+            for (const invoice of entries) {
+                const publicId = invoice.publicId;
+                try {
+                    if (decision === 'approve') {
+                        const counterpartyPublicId = chooseCounterparty(invoice);
+                        await approveInvoice({variables: {publicId, counterpartyPublicId}});
+                    } else if (decision === 'reject') {
+                        await rejectInvoice({variables: {publicId}});
+                    } else {
+                        await restoreInvoice({variables: {publicId}});
+                    }
+                    succeeded.push(invoice);
+                } catch (failure) {
+                    const detail = failure instanceof Error ? failure.message : 'Nie udało się zapisać decyzji.';
+                    failures.push(bulk ? `${invoice.invoiceNumber} · ${detail}` : detail);
+                }
+            }
+            if (succeeded.length > 0) {
+                checkInvoices(succeeded, false);
+                if (decision === 'restore') {
+                    setDecisionResult('Faktura wróciła do oczekujących na decyzję.');
+                } else if (bulk) {
+                    setDecisionResult(`${decision === 'approve' ? 'Zaimportowano' : 'Odrzucono'}: ${succeeded.length}.`);
+                }
+                try {
+                    if (decision === 'approve') {
+                        await Promise.all([invoices.refetch(), refetch(), onImported()]);
+                    } else {
+                        await invoices.refetch();
+                    }
+                } catch {
+                    failures.push('Zapisano decyzje. Odśwież wyniki importu.');
+                }
+            }
+            setMessage(failures.join('\n'));
+        } finally {
+            setDecisionPending(false);
         }
     }
 
@@ -249,7 +514,7 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                         )}
                         <Typography variant="body2" color="text.secondary">
                             Wybierz okres zapisania faktur w KSeF (do 100 dni). Data dokumentu pochodzi z faktury.
-                            Importowane dokumenty wymagają osobnej decyzji o ujęciu w KPiR.
+                            Po pobraniu wybierz faktury do importu. Ujęcie dokumentu w KPiR to osobna decyzja.
                             Jeśli koniec okresu jest w przyszłości, pobieramy faktury do dzisiaj.
                         </Typography>
                         <Stack direction={{xs: 'column', sm: 'row'}} gap={2}>
@@ -283,22 +548,25 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                         </Stack>
                         <Button
                             variant="outlined"
-                            disabled={busy || editing || !dateFrom || !dateTo || dateFrom > effectiveDateTo}
+                            disabled={decisionPending || busy || editing || !dateFrom || !dateTo || dateFrom > effectiveDateTo}
                             onClick={() => void start()}
                         >
                             {busy ? 'Import w toku' : 'Pobierz faktury z KSeF'}
                         </Button>
                     </>
                 )}
-                {message && <Alert severity="error">{message}</Alert>}
+                {message && <Alert severity="error" sx={{whiteSpace: 'pre-line'}}>{message}</Alert>}
+                {decisionResult && <Alert severity="success">{decisionResult}</Alert>}
                 {data && (
                     <TextField
                         id="ksef-import-history"
                         select
                         label="Wynik importu"
                         value={selectedId}
+                        disabled={decisionPending}
                         onChange={event => {
                             setSelectedId(event.target.value);
+                            setCheckedInvoices(new Map());
                             setPage(0);
                         }}
                     >
@@ -326,34 +594,92 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                         )}
                     </Stack>
                 ))}
+                <TextField
+                    id="ksef-invoice-status-filter"
+                    select
+                    label="Status faktury"
+                    value={statusFilter}
+                    disabled={decisionPending}
+                    onChange={event => {
+                        setStatusFilter(event.target.value as InvoiceStatusFilter);
+                        setCheckedInvoices(new Map());
+                        setPage(0);
+                    }}
+                >
+                    <MenuItem value="pending">Oczekujące na decyzję</MenuItem>
+                    <MenuItem value="imported">Zaimportowane</MenuItem>
+                    <MenuItem value="rejected">Odrzucone</MenuItem>
+                </TextField>
+                {!invoices.loading && invoices.data && visibleInvoices.length === 0 && (
+                    <Typography variant="body2" color="text.secondary">Brak faktur o wybranym statusie.</Typography>
+                )}
                 {invoices.loading && <LoadingIndicator label="Ładowanie wyniku importu..." />}
                 {invoices.error && <ErrorDisplay error={invoices.error} onRetry={() => void invoices.refetch()} />}
-                {invoices.data?.ksefImportInvoices.map(invoice => (
-                    <Stack key={invoice.publicId} spacing={0.5} sx={{overflowWrap: 'anywhere'}}>
-                        <Typography>{invoice.invoiceNumber}</Typography>
-                        <Typography variant="caption">{invoice.ksefNumber}</Typography>
-                        {invoice.status === KsefInvoiceStatus.ReviewRequired
-                                ? <Alert severity="warning">{invoice.reviewReason}</Alert>
-                                : <Typography variant="body2">Dokument dostępny w dokumentach księgowych.</Typography>}
-                        <Button
-                            disabled={!!downloadingId}
-                            onClick={() => void download(invoice.publicId)}
-                            sx={{alignSelf: 'flex-start'}}
-                        >
-                            Pobierz XML
-                        </Button>
+                {catalogue.error && <ErrorDisplay error={catalogue.error} onRetry={() => void catalogue.refetch()} />}
+                {(selectableOnPage.length > 0 || selectedInvoices.length > 0) && (
+                    <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
+                        {selectableOnPage.length > 0 && (
+                            <FormControlLabel
+                                label="Zaznacz wszystkie na stronie"
+                                control={
+                                    <Checkbox
+                                        checked={selectedOnPage === selectableOnPage.length}
+                                        indeterminate={selectedOnPage > 0 && selectedOnPage < selectableOnPage.length}
+                                        disabled={decisionsDisabled}
+                                        onChange={(_, checked) => checkInvoices(selectableOnPage, checked)}
+                                    />
+                                }
+                            />
+                        )}
+                        {selectedInvoices.length > 0 && (
+                            <>
+                                <Typography variant="body2">Zaznaczone: {selectedInvoices.length}</Typography>
+                                <Button
+                                    variant="outlined"
+                                    disabled={decisionsDisabled || selectedForApproval.length === 0}
+                                    onClick={() => void decide('approve', selectedForApproval, true)}
+                                >
+                                    Importuj zaznaczone ({selectedForApproval.length})
+                                </Button>
+                                <Button
+                                    color="error"
+                                    disabled={decisionsDisabled}
+                                    onClick={() => void decide('reject', selectedInvoices, true)}
+                                >
+                                    Odrzuć zaznaczone ({selectedInvoices.length})
+                                </Button>
+                            </>
+                        )}
                     </Stack>
+                )}
+                {visibleInvoices.map(invoice => (
+                    <KsefInvoiceRow
+                        key={invoice.publicId}
+                        invoice={invoice}
+                        counterparties={catalogueEntries}
+                        counterpartyPublicId={chooseCounterparty(invoice) ?? ''}
+                        onCounterpartyChange={publicId => setCounterpartyChoices(previous => ({
+                            ...previous,
+                            [invoice.publicId]: publicId,
+                        }))}
+                        checked={checkedInvoices.has(invoice.publicId)}
+                        onCheck={checked => checkInvoices([invoice], checked)}
+                        onDecision={decision => decide(decision, [invoice])}
+                        onDownload={download}
+                        decisionPending={decisionsDisabled}
+                        downloading={!!downloadingId}
+                    />
                 ))}
                 {selectedId && (
                     <Stack direction="row" gap={1}>
-                        <Button disabled={page === 0 || invoices.loading} onClick={() => setPage(page - 1)}>Poprzednie</Button>
+                        <Button disabled={decisionPending || page === 0 || invoices.loading} onClick={() => setPage(page - 1)}>Poprzednie</Button>
                         <Button
-                            disabled={invoices.loading || (invoices.data?.ksefImportInvoices.length ?? 0) < 50}
+                            disabled={decisionPending || invoices.loading || visibleInvoices.length < 50}
                             onClick={() => setPage(page + 1)}
                         >
                             Następne
                         </Button>
-                        <Button onClick={() => void invoices.refetch()}>Odśwież wynik</Button>
+                        <Button disabled={decisionPending} onClick={() => void invoices.refetch()}>Odśwież wynik</Button>
                     </Stack>
                 )}
             </Stack>

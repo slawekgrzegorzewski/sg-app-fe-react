@@ -418,7 +418,15 @@ Panel na stronie księgowości firmy korzysta z uwierzytelnionego `/graphql`:
 `StartKsefImport` (kolejkowanie odczytu), `GetKsefImportInvoices`
 (wyniki wskazanego importu lub wszystkie źródła domeny, strony po 50) oraz
 `DownloadKsefInvoiceXml` (oryginalny XML), `SaveKsefConnection` (zapis połączenia domeny)
-i `DeleteKsefConnection` (usunięcie połączenia domeny). Operacje są aktywnie
+i `DeleteKsefConnection` (usunięcie połączenia domeny). Panel pobiera katalog przez
+`KsefCounterparties` i zapisuje decyzję przez `ApproveKsefInvoice` lub `RejectKsefInvoice`.
+W widoku odrzuconych `RestoreKsefInvoice` przywraca fakturę do oczekujących.
+Lista domyślnie pobiera faktury oczekujące na decyzję, w tym wymagające sprawdzenia.
+Filtry zaimportowanych i odrzuconych są stosowane na serwerze przed stronicowaniem.
+Akcje zbiorcze wywołują te same mutacje osobno dla każdej zaznaczonej faktury.
+Zaznaczenie obejmuje strony bieżącego widoku wyników, a import używa osobnego
+wyboru kontrahenta dla każdej faktury. Błędne pozycje pozostają zaznaczone.
+Operacje są aktywnie
 wywoływanych przez UI; przeglądarka nie łączy się bezpośrednio z API KSeF.
 Token KSeF jest przesyłany podczas zapisu i przechowywany na serwerze w postaci zaszyfrowanej. Stan aktywnego importu jest odświeżany co 3 sekundy;
 po zakończeniu lub przerwaniu odświeżamy również dokumenty księgowe.

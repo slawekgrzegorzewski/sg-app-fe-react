@@ -2,11 +2,17 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
 import {KsefImportPanel} from './KsefImportPanel';
 import {
+    ApproveKsefInvoice,
+    CounterpartyKind,
+    GetKsefImportInvoices,
     GetKsefImports,
+    KsefCounterparties,
     KsefEnvironment,
     KsefImportStatus,
     KsefInvoiceDirection,
     KsefInvoiceStatus,
+    RejectKsefInvoice,
+    RestoreKsefInvoice,
     SaveKsefConnection,
 } from '../types';
 
@@ -61,7 +67,7 @@ test('saves a shared connection with a masked token and refreshes the configurat
     expect(refetch).toHaveBeenCalled();
 });
 
-test('starts purchase import and refreshes documents when background import finishes', async () => {
+test('refreshes downloaded invoices when the background job finishes', async () => {
     const pending = {publicId: 'run', status: KsefImportStatus.Pending, direction: KsefInvoiceDirection.Purchase,
         createdAt: '2026-11-01T12:00:00Z', importedCount: 0, duplicateCount: 0, reviewCount: 0};
     start.mockImplementation(async () => {
@@ -78,9 +84,10 @@ test('starts purchase import and refreshes documents when background import fini
     }}}));
     await waitFor(() => expect(startPolling).toHaveBeenCalledWith(3000));
     expect(screen.getByRole('button', {name: 'Import w toku'})).toBeDisabled();
-    run = {...pending, status: KsefImportStatus.Completed, importedCount: 1, reviewCount: 1};
+    run = {...pending, status: KsefImportStatus.Completed, importedCount: 0, reviewCount: 1};
     view.rerender(<KsefImportPanel month="2026-11" onImported={onImported} />);
-    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(2));
+    expect(onImported).not.toHaveBeenCalled();
     expect(screen.getByText('Sprawdź zaliczkę')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Pobierz XML'})).toBeInTheDocument();
 });
@@ -112,4 +119,164 @@ test('caps the requested period at today while retaining the end of month in the
     await waitFor(() => expect(start).toHaveBeenCalledWith({variables: {input: {
         dateFrom: `${month}-01`, dateTo: today, direction: KsefInvoiceDirection.Purchase,
     }}}));
+});
+
+test('suggests a catalog match, compares data and lets the user choose KSeF data or reject', async () => {
+    const approve = jest.fn().mockResolvedValue({});
+    const reject = jest.fn().mockResolvedValue({});
+    const downloaded = {
+        publicId: 'downloaded',
+        invoiceNumber: 'FV/2',
+        ksefNumber: 'KSeF/2',
+        direction: KsefInvoiceDirection.Purchase,
+        status: KsefInvoiceStatus.Downloaded,
+        counterparty: {name: 'Firma z KSeF', address: 'Adres z KSeF', taxId: '123', suggestedPublicId: 'matched'},
+    };
+    (useMutation as unknown as jest.Mock).mockImplementation(operation => {
+        if (operation === ApproveKsefInvoice) {
+            return [approve, {loading: false}];
+        }
+        if (operation === RejectKsefInvoice) {
+            return [reject, {loading: false}];
+        }
+        return [start, {loading: false}];
+    });
+    (useQuery as unknown as jest.Mock).mockImplementation(query => {
+        if (query === KsefCounterparties) {
+            return {data: {counterparties: [{
+                publicId: 'matched', name: 'Firma z katalogu', address: 'Adres katalogowy',
+                taxId: '123', kind: CounterpartyKind.Supplier, active: true,
+            }]}};
+        }
+        if (query === GetKsefImportInvoices) {
+            return {data: {ksefImportInvoices: [downloaded]}, refetch};
+        }
+        return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
+    });
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    const select = screen.getByRole('combobox', {name: 'Dane kontrahenta'});
+    expect(select).toHaveTextContent('Firma z katalogu');
+    expect(screen.getByLabelText('Porównanie danych kontrahenta')).toHaveTextContent('Adres katalogowy');
+    fireEvent.mouseDown(select);
+    fireEvent.click(screen.getByRole('option', {name: 'Użyj danych z KSeF'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Importuj do księgowości'}));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith({
+        variables: {publicId: 'downloaded', counterpartyPublicId: undefined},
+    }));
+    fireEvent.click(screen.getByRole('button', {name: 'Odrzuć'}));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith({variables: {publicId: 'downloaded'}}));
+});
+
+test('imports checked invoices with their individual choices and keeps failures checked for rejection', async () => {
+    const approve = jest.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Błąd zapisu'));
+    const reject = jest.fn().mockResolvedValue({});
+    const counterparty = {name: 'Firma z KSeF', address: 'Adres', taxId: '123', suggestedPublicId: 'matched'};
+    const first = {
+        publicId: 'first',
+        invoiceNumber: 'FV/10',
+        ksefNumber: 'KSeF/10',
+        direction: KsefInvoiceDirection.Purchase,
+        status: KsefInvoiceStatus.Downloaded,
+        counterparty,
+    };
+    const second = {...first, publicId: 'second', invoiceNumber: 'FV/11', ksefNumber: 'KSeF/11'};
+    (useMutation as unknown as jest.Mock).mockImplementation(operation => {
+        if (operation === ApproveKsefInvoice) {
+            return [approve, {loading: false}];
+        }
+        if (operation === RejectKsefInvoice) {
+            return [reject, {loading: false}];
+        }
+        return [start, {loading: false}];
+    });
+    (useQuery as unknown as jest.Mock).mockImplementation(query => {
+        if (query === KsefCounterparties) {
+            return {data: {counterparties: [{
+                ...counterparty, publicId: 'matched', kind: CounterpartyKind.Supplier, active: true,
+            }]}};
+        }
+        if (query === GetKsefImportInvoices) {
+            return {data: {ksefImportInvoices: [first, second]}, refetch};
+        }
+        return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
+    });
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    fireEvent.click(screen.getByRole('checkbox', {name: 'Zaznacz wszystkie na stronie'}));
+    fireEvent.mouseDown(screen.getAllByRole('combobox', {name: 'Dane kontrahenta'})[1]);
+    fireEvent.click(screen.getByRole('option', {name: 'Użyj danych z KSeF'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Importuj zaznaczone (2)'}));
+
+    await waitFor(() => expect(screen.getByRole('checkbox', {name: 'FV/10'})).not.toBeChecked());
+    expect(approve).toHaveBeenNthCalledWith(1, {variables: {publicId: 'first', counterpartyPublicId: 'matched'}});
+    expect(approve).toHaveBeenNthCalledWith(2, {variables: {publicId: 'second', counterpartyPublicId: undefined}});
+    expect(screen.getByRole('checkbox', {name: 'FV/11'})).toBeChecked();
+    expect(await screen.findByText(/FV\/11 · Błąd zapisu/)).toBeInTheDocument();
+    expect(onImported).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Odrzuć zaznaczone (1)'}));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith({variables: {publicId: 'second'}}));
+    await waitFor(() => expect(screen.getByRole('checkbox', {name: 'FV/11'})).not.toBeChecked());
+});
+
+test('requests pending decisions by default and switches to imported and rejected invoices', () => {
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    const filter = screen.getByRole('combobox', {name: 'Status faktury'});
+    expect(filter).toHaveTextContent('Oczekujące na decyzję');
+    expect(useQuery).toHaveBeenLastCalledWith(
+            GetKsefImportInvoices,
+            expect.objectContaining({variables: {
+                importPublicId: null, page: 0,
+                statuses: [KsefInvoiceStatus.Downloaded, KsefInvoiceStatus.ReviewRequired],
+            }}));
+
+    fireEvent.mouseDown(filter);
+    fireEvent.click(screen.getByRole('option', {name: 'Zaimportowane'}));
+    expect(useQuery).toHaveBeenLastCalledWith(
+            GetKsefImportInvoices,
+            expect.objectContaining({variables: {
+                importPublicId: null, page: 0, statuses: [KsefInvoiceStatus.Imported],
+            }}));
+
+    fireEvent.mouseDown(filter);
+    fireEvent.click(screen.getByRole('option', {name: 'Odrzucone'}));
+    expect(useQuery).toHaveBeenLastCalledWith(
+            GetKsefImportInvoices,
+            expect.objectContaining({variables: {
+                importPublicId: null, page: 0, statuses: [KsefInvoiceStatus.Rejected],
+            }}));
+});
+
+test('restores a rejected invoice and refreshes the rejected list', async () => {
+    let rejected = true;
+    const restore = jest.fn().mockImplementation(async () => {
+        rejected = false;
+        return {};
+    });
+    (useMutation as unknown as jest.Mock).mockImplementation(
+            operation => [operation === RestoreKsefInvoice ? restore : start, {loading: false}]);
+    (useQuery as unknown as jest.Mock).mockImplementation((
+            query,
+            options) => {
+        if (query === GetKsefImportInvoices) {
+            const rejects = options.variables.statuses.includes(KsefInvoiceStatus.Rejected);
+            const rows = rejects && rejected
+                    ? [{publicId: 'rejected', invoiceNumber: 'FV/20', status: KsefInvoiceStatus.Rejected}]
+                    : [];
+            return {data: {ksefImportInvoices: rows}, refetch};
+        }
+        return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
+    });
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    fireEvent.mouseDown(screen.getByRole('combobox', {name: 'Status faktury'}));
+    fireEvent.click(screen.getByRole('option', {name: 'Odrzucone'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Cofnij odrzucenie'}));
+
+    expect(await screen.findByText('Faktura wróciła do oczekujących na decyzję.')).toBeInTheDocument();
+    expect(restore).toHaveBeenCalledWith({variables: {publicId: 'rejected'}});
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('FV/20')).not.toBeInTheDocument();
 });

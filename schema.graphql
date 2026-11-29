@@ -11,7 +11,7 @@ scalar Year
 type Query {
     ksefConnection: KsefConnection!
     ksefImports: [KsefImport!]!
-    ksefImportInvoices(importPublicId: UUID, page: Int! = 0): [KsefInvoice!]!
+    ksefImportInvoices(importPublicId: UUID, page: Int! = 0, statuses: [KsefInvoiceStatus!]): [KsefInvoice!]!
     ksefInvoiceXml(publicId: UUID!): KsefInvoiceXml!
     companyLedger(yearMonth: YearMonth!): CompanyLedger!
     ledgerCalculationStrategies: [LedgerCalculationStrategy!]!
@@ -55,6 +55,9 @@ type Query {
 
 type Mutation{
     startKsefImport(input: KsefImportInput!): KsefImport!
+    approveKsefInvoice(publicId: UUID!, counterpartyPublicId: UUID): KsefInvoice!
+    rejectKsefInvoice(publicId: UUID!): KsefInvoice!
+    restoreKsefInvoice(publicId: UUID!): KsefInvoice!
     saveKsefConnection(nip: String!, environment: KsefEnvironment!, token: String!): KsefConnection!
     deleteKsefConnection: KsefConnection!
     updateCompanyLedgerEntry(publicId: UUID!, input: CompanyLedgerEntryInput!): CompanyLedgerEntry!
@@ -1287,6 +1290,8 @@ enum KsefImportStatus {
 }
 
 enum KsefInvoiceStatus {
+    DOWNLOADED
+    REJECTED
     IMPORTED
     REVIEW_REQUIRED
 }
@@ -1319,7 +1324,16 @@ type KsefImport {
     errorMessage: String
 }
 
+type KsefCounterpartyPreview {
+    name: String!
+    address: String!
+    taxId: String!
+    suggestedPublicId: UUID
+}
+
 type KsefInvoice {
+    direction: KsefInvoiceDirection!
+    counterparty: KsefCounterpartyPreview
     publicId: UUID!
     ksefNumber: String!
     invoiceNumber: String!
