@@ -46,9 +46,13 @@ jest.mock('./StopWatch', () => {
         StopWatch: ({startTrigger, stopTrigger, resetTrigger, inspectionMode, sx}: any) => {
             React.useEffect(() => {
                 if (startTrigger) {
-                    startTrigger.current = jest.fn();
+                    startTrigger.current = (elapsedTime = 0) => {
+                        if (stopTrigger) {
+                            stopTrigger.current = () => elapsedTime + 4_321;
+                        }
+                    };
                 }
-                if (stopTrigger) {
+                if (stopTrigger && !startTrigger) {
                     stopTrigger.current = () => 4_321;
                 }
                 if (resetTrigger) {
@@ -339,13 +343,21 @@ describe('CubesMainPage', () => {
 
         expect(screen.getByRole('button', {name: /^Kostka /})).toBeDisabled();
 
+        fireEvent.keyUp(document, {code: 'Space'});
+        fireEvent.keyDown(document, {code: 'Space'});
+        fireEvent.keyDown(document, {code: 'Space', repeat: true});
+        expect(screen.getByText('Układanie')).toBeInTheDocument();
+        fireEvent.keyUp(document, {code: 'Space'});
+        fireEvent.keyDown(document, {code: 'Space'});
+        expect(screen.getByText('Gotowe')).toBeInTheDocument();
+
         fireEvent.keyDown(document, {code: 'Enter'});
 
         await waitFor(() =>
             expect(storeCubeResult).toHaveBeenCalledWith({
                 variables: expect.objectContaining({
                     cubeType: 'FOUR',
-                    timeInMillis: 4_321,
+                    timeInMillis: 8_642,
                 }),
             })
         );
@@ -370,6 +382,11 @@ describe('CubesMainPage', () => {
 
         fireEvent.touchStart(screen.getByRole('dialog'));
         expect(await screen.findByText('Gotowe')).toBeInTheDocument();
+
+        fireEvent.click(await screen.findByRole('button', {name: 'Kontynuuj'}));
+        expect(screen.getByText('Układanie')).toBeInTheDocument();
+        fireEvent.touchStart(screen.getByRole('dialog'));
+        expect(await screen.findByRole('timer', {name: '00:08.642'})).toBeInTheDocument();
 
         const saveButton = await screen.findByRole('button', {name: 'Zapisz wynik'});
         const discardButton = await screen.findByRole('button', {name: 'Odrzuć wynik'});

@@ -13,7 +13,7 @@ interface StopWatchProps {
     sx?: SxProps<Theme>;
     inspectionMode?: 'countdown' | 'overtime';
     inspectionAllowanceMillis?: number;
-    startTrigger?: React.RefObject<() => void>;
+    startTrigger?: React.RefObject<(elapsedTime?: number) => void>;
     stopTrigger?: React.RefObject<() => number>;
     resetTrigger?: React.RefObject<() => void>;
 }
@@ -79,11 +79,11 @@ export function StopWatch({
         return () => cancelAnimationFrame(frame);
     }, [inspectionAllowanceMillis, inspectionMode]);
 
-    const start = () => {
+    const start = (elapsedTime = 0) => {
         if (!isRunning) {
-            setCurrentTime(0);
+            setCurrentTime(elapsedTime);
             setIsRunning(true);
-            setStartTime(dayjs().valueOf());
+            setStartTime(dayjs().valueOf() - elapsedTime);
         }
     };
 
@@ -91,6 +91,7 @@ export function StopWatch({
         let time = 0;
         if (isRunning) {
             time = dayjs().valueOf() - startTime!;
+            setCurrentTime(time);
             setIsRunning(false);
             setStartTime(null);
         }
@@ -106,7 +107,7 @@ export function StopWatch({
         <Stack direction={'column'} alignItems={'center'} sx={sx}>
             {showControls && (
                 <Stack direction={'row'}>
-                    <Button onClick={start}>Start</Button>
+                    <Button onClick={() => start()}>Start</Button>
                     <Button onClick={stop}>Stop</Button>
                 </Stack>
             )}

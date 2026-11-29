@@ -7,6 +7,39 @@ describe('StopWatch', () => {
         jest.restoreAllMocks();
     });
 
+    it('resumes from the stopped time and excludes the pause', () => {
+        jest.useFakeTimers();
+        jest.setSystemTime(1_000_000);
+        const startTrigger = {current: (_elapsedTime?: number) => {}};
+        const stopTrigger = {current: () => 0};
+
+        render(
+                <StopWatch
+                    showControls={false}
+                    startTrigger={startTrigger}
+                    stopTrigger={stopTrigger}
+                />);
+        act(
+                () => startTrigger.current());
+        act(
+                () => {
+                    jest.setSystemTime(1_001_250);
+                    expect(stopTrigger.current()).toBe(1_250);
+                });
+        expect(screen.getByRole('timer', {name: '00:01.250'})).toBeInTheDocument();
+
+        jest.setSystemTime(1_006_250);
+        act(
+                () => startTrigger.current(1_250));
+        expect(screen.getByRole('timer', {name: '00:01.250'})).toBeInTheDocument();
+        act(
+                () => {
+                    jest.setSystemTime(1_006_750);
+                    expect(stopTrigger.current()).toBe(1_750);
+                });
+        expect(screen.getByRole('timer', {name: '00:01.750'})).toBeInTheDocument();
+    });
+
     it('counts inspection down and overtime up using whole seconds', () => {
         jest.useFakeTimers();
         jest.setSystemTime(1_000_000);

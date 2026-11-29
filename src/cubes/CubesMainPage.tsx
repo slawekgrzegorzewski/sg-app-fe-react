@@ -292,13 +292,26 @@ export function CubesMainPage() {
     const workspaceRef = useViewportWorkspace(data != null);
     const todayAverageInMillis = data ? averageCubeTime(data.cubeResults.todayResults) : null;
 
-    const startTrigger: React.RefObject<() => void> = useRef<() => void>(() => {
+    const startTrigger = useRef<(elapsedTime?: number) => void>(() => {
     });
 
-    const start: React.RefObject<() => void> = useRef<() => void>(() => {
+    const start = useRef((elapsedTime?: number) => {
         requestWakeLock();
-        startTrigger.current();
+        startTrigger.current(elapsedTime);
     });
+
+    const resume = useCallback(() => {
+        if (phase !== 'IDLE' || smartConnected || completedRecording.current || savingResult.current
+                || result.current <= 0) {
+            return;
+        }
+
+        const elapsedTime = result.current;
+        result.current = 0;
+        setSaveError(null);
+        setPhase('SOLVING');
+        start.current(elapsedTime);
+    }, [phase, smartConnected]);
 
     const stopTrigger: React.RefObject<() => number> = useRef<() => number>(() => {
         return 0;
@@ -327,8 +340,15 @@ export function CubesMainPage() {
             }
             if (e.code === 'Space' && !smartInspection) {
                 e.preventDefault();
-                if (phase === 'IDLE' && result.current === 0) {
-                    beginInspection();
+                if (e.repeat) {
+                    return;
+                }
+                if (phase === 'IDLE') {
+                    if (result.current > 0) {
+                        resume();
+                    } else {
+                        beginInspection();
+                    }
                 } else if (phase === 'SOLVING') {
                     if (smartConnected) {
                         stopSmartSolve.current();
@@ -375,7 +395,7 @@ export function CubesMainPage() {
             document.removeEventListener('keydown', keyDownListener);
             document.removeEventListener('keyup', keyUpListener);
         };
-    }, [phase, smartInspection, smartConnected, derivingSmartScramble, clearInspectionTimeout, beginInspection, generateScrambleForSelectedCube, cubeTypeDialogOpen]);
+    }, [phase, smartInspection, smartConnected, derivingSmartScramble, clearInspectionTimeout, beginInspection, generateScrambleForSelectedCube, cubeTypeDialogOpen, resume]);
 
     useEffect(() => clearInspectionTimeout, [clearInspectionTimeout]);
 
@@ -864,8 +884,19 @@ export function CubesMainPage() {
                                     alignSelf: 'stretch',
                                     minHeight: fullScreen ? 144 : 52,
                                     userSelect: 'none',
+                                    flexWrap: 'wrap',
                                 }}
                             >
+                                {fullScreen && !smartConnected && !completedRecording.current && (
+                                    <Button
+                                        variant="outlined"
+                                        size="large"
+                                        onClick={resume}
+                                        sx={{flexBasis: '100%', minHeight: 52, borderRadius: 2}}
+                                    >
+                                        Kontynuuj
+                                    </Button>
+                                )}
                                 <Button
                                     color="success"
                                     variant="contained"
@@ -910,7 +941,7 @@ export function CubesMainPage() {
                             </Button>
                         )}
                         {!fullScreen && <Typography variant="body2" color="text.secondary" align="center">
-                            Spacja — inspekcja / start / stop · Enter — zapisz · R — reset
+                            Spacja — inspekcja / start / stop / kontynuuj · Enter — zapisz · R — reset
                         </Typography>}
                         <Typography variant="caption" color="text.secondary" align="center">
                             Blokada wygaszania ekranu: {wakeLock ? 'włączona' : 'wyłączona'}
