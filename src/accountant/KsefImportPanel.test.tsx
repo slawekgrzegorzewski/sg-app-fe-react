@@ -5,6 +5,7 @@ import {
     ApproveKsefInvoice,
     CounterpartyKind,
     GetKsefImportInvoices,
+    GetKsefInvoiceLines,
     GetKsefImports,
     KsefCounterparties,
     KsefEnvironment,
@@ -164,7 +165,9 @@ test('suggests a catalog match, compares data and lets the user choose KSeF data
     await waitFor(() => expect(approve).toHaveBeenCalledWith({
         variables: {publicId: 'downloaded', counterpartyPublicId: undefined},
     }));
-    fireEvent.click(screen.getByRole('button', {name: 'Odrzuć'}));
+    const rejectButton = screen.getByRole('button', {name: 'Odrzuć'});
+    await waitFor(() => expect(rejectButton).toBeEnabled());
+    fireEvent.click(rejectButton);
     await waitFor(() => expect(reject).toHaveBeenCalledWith({variables: {publicId: 'downloaded'}}));
 });
 
@@ -286,4 +289,30 @@ test('restores a rejected invoice and refreshes the rejected list', async () => 
     expect(restore).toHaveBeenCalledWith({variables: {publicId: 'rejected'}});
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('FV/20')).not.toBeInTheDocument();
+});
+
+test('loads and shows invoice line amounts only when the row is expanded', () => {
+    (useQuery as unknown as jest.Mock).mockImplementation(query => {
+        if (query === GetKsefInvoiceLines) {
+            return {data: {ksefInvoiceLines: {currency: 'PLN', lines: [{
+                number: '1', name: 'Usługa', net: '10.01', vat: '2.30', gross: '12.31', calculatedVat: true,
+            }]}}};
+        }
+        if (query === GetKsefImportInvoices) {
+            return {data: {ksefImportInvoices: [{
+                publicId: 'invoice', invoiceNumber: 'FV/1', status: KsefInvoiceStatus.Downloaded,
+            }]}, refetch};
+        }
+        return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
+    });
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    expect(useQuery).not.toHaveBeenCalledWith(GetKsefInvoiceLines, expect.anything());
+
+    fireEvent.click(screen.getByRole('button', {name: 'Pokaż pozycje'}));
+    expect(useQuery).toHaveBeenCalledWith(GetKsefInvoiceLines, {variables: {publicId: 'invoice'}});
+    expect(screen.getByRole('table', {name: 'Pozycje faktury'})).toHaveTextContent('Usługa');
+    expect(screen.getByText('10,01')).toBeInTheDocument();
+    expect(screen.getByText('2,30 *')).toBeInTheDocument();
+    expect(screen.getByText('12,31')).toBeInTheDocument();
 });

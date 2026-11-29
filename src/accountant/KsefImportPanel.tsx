@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
 import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
 import dayjs from 'dayjs';
@@ -26,6 +26,8 @@ import {
     StartKsefImportMutation,
 } from '../types';
 import {ErrorDisplay, LoadingIndicator} from '../application/components/QueryState';
+
+import {KsefInvoiceLinesPreview} from './KsefInvoiceLinesPreview';
 
 const statusLabels = {
     [KsefImportStatus.Pending]: 'Oczekuje',
@@ -87,6 +89,8 @@ function KsefInvoiceRow({
     decisionPending,
     downloading,
 }: KsefInvoiceRowProps) {
+    const [linesOpen, setLinesOpen] = useState(false);
+    const linesId = useId();
     const preview = invoice.counterparty;
     const alternatives = availableCounterparties(invoice, counterparties);
     const suggestion = alternatives.find(party => party.publicId === preview?.suggestedPublicId);
@@ -100,7 +104,17 @@ function KsefInvoiceRow({
     const review = invoice.status === KsefInvoiceStatus.ReviewRequired;
 
     return (
-        <Stack spacing={1} sx={{overflowWrap: 'anywhere', borderBottom: 1, borderColor: 'divider', pb: 2}}>
+        <Stack
+            spacing={1}
+            sx={{
+                overflowWrap: 'anywhere',
+                border: 1,
+                borderColor: 'divider',
+                borderRadius: 1,
+                bgcolor: 'background.paper',
+                p: 2,
+            }}
+        >
             {canReject(invoice)
                     ? (
                         <FormControlLabel
@@ -188,10 +202,20 @@ function KsefInvoiceRow({
                         Cofnij odrzucenie
                     </Button>
                 )}
+                <Button
+                    aria-expanded={linesOpen}
+                    aria-controls={linesId}
+                    onClick={() => setLinesOpen(!linesOpen)}
+                >
+                    {linesOpen ? 'Ukryj pozycje' : 'Pokaż pozycje'}
+                </Button>
                 <Button disabled={downloading} onClick={() => void onDownload(invoice.publicId)}>
                     Pobierz XML
                 </Button>
             </Stack>
+            <div id={linesId} hidden={!linesOpen}>
+                {linesOpen && <KsefInvoiceLinesPreview publicId={invoice.publicId} />}
+            </div>
         </Stack>
     );
 }
@@ -659,24 +683,26 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                         )}
                     </Stack>
                 )}
-                {visibleInvoices.map(invoice => (
-                    <KsefInvoiceRow
-                        key={invoice.publicId}
-                        invoice={invoice}
-                        counterparties={catalogueEntries}
-                        counterpartyPublicId={chooseCounterparty(invoice) ?? ''}
-                        onCounterpartyChange={publicId => setCounterpartyChoices(previous => ({
-                            ...previous,
-                            [invoice.publicId]: publicId,
-                        }))}
-                        checked={checkedInvoices.has(invoice.publicId)}
-                        onCheck={checked => checkInvoices([invoice], checked)}
-                        onDecision={decision => decide(decision, [invoice])}
-                        onDownload={download}
-                        decisionPending={decisionsDisabled}
-                        downloading={!!downloadingId}
-                    />
-                ))}
+                <Stack spacing={1} sx={{'& > :nth-child(even)': {bgcolor: 'action.hover'}}}>
+                    {visibleInvoices.map(invoice => (
+                        <KsefInvoiceRow
+                            key={invoice.publicId}
+                            invoice={invoice}
+                            counterparties={catalogueEntries}
+                            counterpartyPublicId={chooseCounterparty(invoice) ?? ''}
+                            onCounterpartyChange={publicId => setCounterpartyChoices(previous => ({
+                                ...previous,
+                                [invoice.publicId]: publicId,
+                            }))}
+                            checked={checkedInvoices.has(invoice.publicId)}
+                            onCheck={checked => checkInvoices([invoice], checked)}
+                            onDecision={decision => decide(decision, [invoice])}
+                            onDownload={download}
+                            decisionPending={decisionsDisabled}
+                            downloading={!!downloadingId}
+                        />
+                    ))}
+                </Stack>
                 {selectedId && (
                     <Stack direction="row" gap={1}>
                         <Button disabled={decisionPending || page === 0 || invoices.loading} onClick={() => setPage(page - 1)}>Poprzednie</Button>

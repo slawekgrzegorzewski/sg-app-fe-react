@@ -421,6 +421,7 @@ Panel na stronie księgowości firmy korzysta z uwierzytelnionego `/graphql`:
 i `DeleteKsefConnection` (usunięcie połączenia domeny). Panel pobiera katalog przez
 `KsefCounterparties` i zapisuje decyzję przez `ApproveKsefInvoice` lub `RejectKsefInvoice`.
 W widoku odrzuconych `RestoreKsefInvoice` przywraca fakturę do oczekujących.
+Po rozwinięciu faktury `GetKsefInvoiceLines` pobiera pozycje i kwoty netto, VAT oraz brutto.
 Lista domyślnie pobiera faktury oczekujące na decyzję, w tym wymagające sprawdzenia.
 Filtry zaimportowanych i odrzuconych są stosowane na serwerze przed stronicowaniem.
 Widok zaimportowanych ogranicza listę według daty dokumentu księgowego do aktualnie wyświetlanego miesiąca.

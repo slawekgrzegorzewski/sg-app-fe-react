@@ -77,6 +77,21 @@ mutation RestoreKsefInvoice($publicId: UUID!) {
     }
 }
 
+query GetKsefInvoiceLines($publicId: UUID!) {
+    ksefInvoiceLines(publicId: $publicId) {
+        currency
+        lines {
+            number
+            name
+            beforeCorrection
+            net
+            vat
+            gross
+            calculatedVat
+        }
+    }
+}
+
 query DownloadKsefInvoiceXml($publicId: UUID!) {
     ksefInvoiceXml(publicId: $publicId) {
         fileName
