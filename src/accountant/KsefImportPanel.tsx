@@ -217,6 +217,12 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
     const [selectedId, setSelectedId] = useState('all');
     const [page, setPage] = useState(0);
     const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>('pending');
+    const documentMonth = statusFilter === 'imported' ? monthStart : undefined;
+    useEffect(() => {
+        if (documentMonth) {
+            setPage(0);
+        }
+    }, [documentMonth]);
     const [checkedInvoices, setCheckedInvoices] = useState(new Map<string, Invoice>());
     const [counterpartyChoices, setCounterpartyChoices] = useState<Record<string, string>>({});
     const [decisionPending, setDecisionPending] = useState(false);
@@ -245,6 +251,7 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                     importPublicId: selectedId === 'all' ? null : selectedId,
                     page,
                     statuses: invoiceStatusFilters[statusFilter],
+                    ...(documentMonth ? {documentMonth} : {}),
                 },
                 skip: !selectedId,
                 fetchPolicy: 'network-only',

@@ -423,6 +423,7 @@ i `DeleteKsefConnection` (usunięcie połączenia domeny). Panel pobiera katalog
 W widoku odrzuconych `RestoreKsefInvoice` przywraca fakturę do oczekujących.
 Lista domyślnie pobiera faktury oczekujące na decyzję, w tym wymagające sprawdzenia.
 Filtry zaimportowanych i odrzuconych są stosowane na serwerze przed stronicowaniem.
+Widok zaimportowanych ogranicza listę według daty dokumentu księgowego do aktualnie wyświetlanego miesiąca.
 Akcje zbiorcze wywołują te same mutacje osobno dla każdej zaznaczonej faktury.
 Zaznaczenie obejmuje strony bieżącego widoku wyników, a import używa osobnego
 wyboru kontrahenta dla każdej faktury. Błędne pozycje pozostają zaznaczone.

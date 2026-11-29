@@ -220,8 +220,8 @@ test('imports checked invoices with their individual choices and keeps failures 
     await waitFor(() => expect(screen.getByRole('checkbox', {name: 'FV/11'})).not.toBeChecked());
 });
 
-test('requests pending decisions by default and switches to imported and rejected invoices', () => {
-    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+test('limits imported invoices to the displayed month and leaves other statuses unfiltered by date', () => {
+    const view = render(<KsefImportPanel month="2026-11" onImported={onImported} />);
     fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
     const filter = screen.getByRole('combobox', {name: 'Status faktury'});
     expect(filter).toHaveTextContent('Oczekujące na decyzję');
@@ -237,7 +237,14 @@ test('requests pending decisions by default and switches to imported and rejecte
     expect(useQuery).toHaveBeenLastCalledWith(
             GetKsefImportInvoices,
             expect.objectContaining({variables: {
-                importPublicId: null, page: 0, statuses: [KsefInvoiceStatus.Imported],
+                importPublicId: null, page: 0, statuses: [KsefInvoiceStatus.Imported], documentMonth: '2026-11-01',
+            }}));
+
+    view.rerender(<KsefImportPanel month="2026-12" onImported={onImported} />);
+    expect(useQuery).toHaveBeenLastCalledWith(
+            GetKsefImportInvoices,
+            expect.objectContaining({variables: {
+                importPublicId: null, page: 0, statuses: [KsefInvoiceStatus.Imported], documentMonth: '2026-12-01',
             }}));
 
     fireEvent.mouseDown(filter);

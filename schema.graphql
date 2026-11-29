@@ -11,7 +11,7 @@ scalar Year
 type Query {
     ksefConnection: KsefConnection!
     ksefImports: [KsefImport!]!
-    ksefImportInvoices(importPublicId: UUID, page: Int! = 0, statuses: [KsefInvoiceStatus!]): [KsefInvoice!]!
+    ksefImportInvoices(importPublicId: UUID, page: Int! = 0, statuses: [KsefInvoiceStatus!], documentMonth: LocalDate): [KsefInvoice!]!
     ksefInvoiceXml(publicId: UUID!): KsefInvoiceXml!
     companyLedger(yearMonth: YearMonth!): CompanyLedger!
     ledgerCalculationStrategies: [LedgerCalculationStrategy!]!

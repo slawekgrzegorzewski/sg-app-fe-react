@@ -25,8 +25,8 @@ query GetKsefImports {
     }
 }
 
-query GetKsefImportInvoices($importPublicId: UUID, $page: Int! = 0, $statuses: [KsefInvoiceStatus!]) {
-    ksefImportInvoices(importPublicId: $importPublicId, page: $page, statuses: $statuses) {
+query GetKsefImportInvoices($importPublicId: UUID, $page: Int! = 0, $statuses: [KsefInvoiceStatus!], $documentMonth: LocalDate) {
+    ksefImportInvoices(importPublicId: $importPublicId, page: $page, statuses: $statuses, documentMonth: $documentMonth) {
         publicId
         ksefNumber
         invoiceNumber
