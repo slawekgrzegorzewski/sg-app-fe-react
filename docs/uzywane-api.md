@@ -443,6 +443,10 @@ Token KSeF jest przesyłany podczas zapisu i przechowywany na serwerze w postaci
 po zakończeniu lub przerwaniu odświeżamy również dokumenty księgowe.
 
 Panel jest domyślnie zwinięty, aby lista importowanych faktur nie przesłaniała KPiR.
+Nagłówki grup faktur zawierają wyłącznie datę w formacie `DD.MM.RRRR` (lub „Brak daty”),
+wyróżnioną większą, pogrubioną czcionką. Komunikat o różnicach danych kontrahenta
+jest przyciskiem tekstowym w kolorze głównym motywu, z przezroczystym tłem,
+wyrównanym do prawej; nadal otwiera porównanie danych.
 Pola okresu są wypełniane pierwszym i ostatnim dniem miesiąca wybranego w KPiR.
 Zmiana miesiąca ustawia oba pola ponownie; zwykłe odświeżenie danych zachowuje ręczne
 poprawki dat. Jeśli koniec okresu przypada w przyszłości, do backendu wysyłamy zakres

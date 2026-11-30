@@ -1,6 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
-import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, Chip, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
+import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
 import dayjs from 'dayjs';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import {
@@ -154,15 +154,23 @@ function KsefInvoiceRow({
                         )
                         : <Typography>{invoice.invoiceNumber}</Typography>}
                 {pending && compared && differences.length > 0 && (
-                    <Chip
-                        component="button"
-                        type="button"
-                        color="warning"
-                        label="Dane kontrahenta różnią się od bazy danych"
+                    <Button
+                        variant="text"
+                        color="primary"
                         disabled={decisionPending || conflict.loading}
                         onClick={() => void reviewCounterparty()}
-                        sx={{maxWidth: '100%', height: 'auto', '& .MuiChip-label': {whiteSpace: 'normal', py: 1}}}
-                    />
+                        sx={{
+                            ml: 'auto',
+                            maxWidth: '100%',
+                            textAlign: 'right',
+                            justifyContent: 'flex-end',
+                            textTransform: 'none',
+                            bgcolor: 'transparent',
+                            '&:hover': {bgcolor: 'transparent', textDecoration: 'underline'},
+                        }}
+                    >
+                        Dane kontrahenta różnią się od bazy danych
+                    </Button>
                 )}
             </Stack>
             {conflict.dialog}
@@ -728,8 +736,7 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                 <Stack spacing={2}>
                     {Array.from(invoiceGroups).map(([date, group]) => (
                         <Stack key={date} spacing={1} component="section" aria-label={date || 'Brak daty'}>
-                            <Typography component="h3" variant="subtitle2">
-                                Data dokonania lub zakończenia dostawy towarów lub wykonania usługi:{' '}
+                            <Typography component="h3" variant="h6" fontWeight={700}>
                                 {date ? dayjs(date).format('DD.MM.YYYY') : 'Brak daty'}
                             </Typography>
                             {group.map(invoice => (
