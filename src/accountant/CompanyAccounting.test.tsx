@@ -1019,6 +1019,7 @@ test('shows the attachment name and explicit status for each document without do
             screen.getByRole('region', {name: 'Załącznik dokumentu INV/2'}));
     expect(missing.getByText('Brak załącznika')).toBeInTheDocument();
     expect(missing.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Pobierz XML'})).not.toBeInTheDocument();
     expect((useApolloClient as jest.Mock)().query).not.toHaveBeenCalled();
 });
 
@@ -1285,6 +1286,7 @@ test('opens the linked KSeF invoice from both the document row and document deta
                 companyLedgerAvailableDocuments: [],
             }});
     renderPage();
+    expect(screen.getByRole('button', {name: 'Pobierz XML'})).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: 'Podgląd faktury KSeF'}));
     expect(screen.getByTitle('Faktura KSeF INV/1')).toBeInTheDocument();
     expect(useQuery).toHaveBeenCalledWith(GetKsefInvoiceHtml, {variables: {publicId: 'source-id'}});
@@ -1292,6 +1294,7 @@ test('opens the linked KSeF invoice from both the document row and document deta
     await waitFor(() => expect(screen.queryByTitle('Faktura KSeF INV/1')).not.toBeInTheDocument());
     fireEvent.click(await screen.findByRole('button', {name: 'INV/1'}));
     const details = screen.getByRole('dialog');
+    expect(within(details).getByRole('button', {name: 'Pobierz XML'})).toBeInTheDocument();
     fireEvent.click(within(details).getByRole('button', {name: 'Podgląd faktury KSeF'}));
     expect(screen.getByTitle('Faktura KSeF INV/1')).toBeInTheDocument();
 });

@@ -28,6 +28,7 @@ import {lookupVatRegistry} from './utils/vatRegistry';
 import {useCounterpartyConflict} from './settings/CounterpartyConflictDialog';
 import {AccountingDocumentAttachment} from './AccountingDocumentAttachment';
 import {KsefInvoicePreview} from './KsefInvoicePreview';
+import {KsefInvoiceXmlDownload} from './KsefInvoiceXmlDownload';
 import {KsefImportPanel} from './KsefImportPanel';
 import dayjs from 'dayjs';
 import Decimal from 'decimal.js';
@@ -731,10 +732,16 @@ export function CompanyAccounting() {
                                         sx={{width: {xs: '100%', sm: 280}, minWidth: 0, flexShrink: 0}}
                                     >
                                         {document.ksefInvoicePublicId && (
-                                            <KsefInvoicePreview
-                                                publicId={document.ksefInvoicePublicId}
-                                                invoiceNumber={document.documentNumber}
-                                            />
+                                            <>
+                                                <KsefInvoicePreview
+                                                    publicId={document.ksefInvoicePublicId}
+                                                    invoiceNumber={document.documentNumber}
+                                                />
+                                                <KsefInvoiceXmlDownload
+                                                    key={document.ksefInvoicePublicId}
+                                                    publicId={document.ksefInvoicePublicId}
+                                                />
+                                            </>
                                         )}
                                         <AccountingDocumentAttachment
                                             publicId={document.publicId}
@@ -795,10 +802,16 @@ export function CompanyAccounting() {
                                 ))}
                     </Stack>
                         {selectedDocument?.ksefInvoicePublicId && (
-                            <KsefInvoicePreview
-                                publicId={selectedDocument.ksefInvoicePublicId}
-                                invoiceNumber={selectedDocument.documentNumber}
-                            />
+                            <>
+                                <KsefInvoicePreview
+                                    publicId={selectedDocument.ksefInvoicePublicId}
+                                    invoiceNumber={selectedDocument.documentNumber}
+                                />
+                                <KsefInvoiceXmlDownload
+                                    key={selectedDocument.ksefInvoicePublicId}
+                                    publicId={selectedDocument.ksefInvoicePublicId}
+                                />
+                            </>
                         )}
                         {selectedDocument && (
                             <AccountingDocumentAttachment

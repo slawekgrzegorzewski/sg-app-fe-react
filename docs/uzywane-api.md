@@ -435,6 +435,9 @@ Przycisk „Podgląd faktury KSeF” pobiera `GetKsefInvoiceHtml` dopiero po otw
 Podgląd HTML/SVG jest generowany z tego samego układu stron co PDF i wyświetlany w izolowanej ramce.
 Dokumenty księgowe pobierają `ksefInvoicePublicId`; przycisk podglądu pojawia się tylko przy
 rzeczywistym powiązaniu ze źródłem KSeF, również w szczegółach dokumentu.
+W tych samych miejscach „Pobierz XML” wywołuje `DownloadKsefInvoiceXml` z identyfikatorem
+źródła KSeF dopiero po kliknięciu i zapisuje oryginalny plik pod nazwą zwróconą przez serwer.
+Podczas pobierania przycisk jest zablokowany; błąd jest widoczny przy akcji i pozwala ponowić pobranie.
 Lista domyślnie pobiera faktury oczekujące na decyzję, w tym wymagające sprawdzenia.
 Filtry zaimportowanych i odrzuconych są stosowane na serwerze przed stronicowaniem.
 Widok zaimportowanych ogranicza listę według daty dokumentu księgowego do aktualnie wyświetlanego miesiąca.
