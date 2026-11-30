@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
 import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
 import dayjs from 'dayjs';
@@ -28,6 +28,7 @@ import {
 import {ErrorDisplay, LoadingIndicator} from '../application/components/QueryState';
 
 import {KsefInvoiceLinesPreview} from './KsefInvoiceLinesPreview';
+import {KsefInvoicePreview} from './KsefInvoicePreview';
 import {useCounterpartyConflict} from './settings/CounterpartyConflictDialog';
 
 const statusLabels = {
@@ -92,9 +93,7 @@ function KsefInvoiceRow({
     downloading,
     onCounterpartyRefresh,
 }: KsefInvoiceRowProps) {
-    const [linesOpen, setLinesOpen] = useState(false);
     const conflict = useCounterpartyConflict();
-    const linesId = useId();
     const preview = invoice.counterparty;
     const alternatives = availableCounterparties(invoice, counterparties);
     const suggestion = alternatives.find(party => party.publicId === preview?.suggestedPublicId);
@@ -237,20 +236,12 @@ function KsefInvoiceRow({
                         Cofnij odrzucenie
                     </Button>
                 )}
-                <Button
-                    aria-expanded={linesOpen}
-                    aria-controls={linesId}
-                    onClick={() => setLinesOpen(!linesOpen)}
-                >
-                    {linesOpen ? 'Ukryj pozycje' : 'Pokaż pozycje'}
-                </Button>
+                <KsefInvoicePreview publicId={invoice.publicId} invoiceNumber={invoice.invoiceNumber} />
                 <Button disabled={downloading} onClick={() => void onDownload(invoice.publicId)}>
                     Pobierz XML
                 </Button>
             </Stack>
-            <div id={linesId} hidden={!linesOpen}>
-                {linesOpen && <KsefInvoiceLinesPreview publicId={invoice.publicId} />}
-            </div>
+            <KsefInvoiceLinesPreview publicId={invoice.publicId} />
         </Stack>
     );
 }

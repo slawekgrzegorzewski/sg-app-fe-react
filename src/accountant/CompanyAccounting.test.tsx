@@ -6,6 +6,7 @@ import {CompanyAccounting} from './CompanyAccounting';
 import {AccountantSettingsContext} from '../application/components/dispatchers/AccountantDispatcher';
 import {
     AccountingDocumentType,
+    GetKsefInvoiceHtml,
     CreateAccountingDocument,
     SaveCounterpartyWithConflict,
     CreateCompanyLedgerEntry,
@@ -1272,4 +1273,25 @@ test('reuses identical supplier from a saved document without asking to merge', 
     }}));
     expect(screen.queryByRole('dialog', {name: 'Kontrahent o tym NIP-ie już istnieje'})).not.toBeInTheDocument();
     expect(mockCounterpartySave).not.toHaveBeenCalled();
+});
+
+
+test('opens the linked KSeF invoice from both the document row and document details', async () => {
+    const result = (useQuery as unknown as jest.Mock)();
+    (useQuery as unknown as jest.Mock).mockImplementation(operation => operation === GetKsefInvoiceHtml
+            ? {data: {ksefInvoiceHtml: '<!doctype html><html><body>Źródło KSeF</body></html>'}}
+            : {...result, data: {...result.data,
+                companyAccountingDocuments: [{...document, ksefInvoicePublicId: 'source-id'}],
+                companyLedgerAvailableDocuments: [],
+            }});
+    renderPage();
+    fireEvent.click(screen.getByRole('button', {name: 'Podgląd faktury KSeF'}));
+    expect(screen.getByTitle('Faktura KSeF INV/1')).toBeInTheDocument();
+    expect(useQuery).toHaveBeenCalledWith(GetKsefInvoiceHtml, {variables: {publicId: 'source-id'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Zamknij podgląd faktury KSeF'}));
+    await waitFor(() => expect(screen.queryByTitle('Faktura KSeF INV/1')).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', {name: 'INV/1'}));
+    const details = screen.getByRole('dialog');
+    fireEvent.click(within(details).getByRole('button', {name: 'Podgląd faktury KSeF'}));
+    expect(screen.getByTitle('Faktura KSeF INV/1')).toBeInTheDocument();
 });

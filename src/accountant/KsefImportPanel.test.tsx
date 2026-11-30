@@ -297,7 +297,7 @@ test('restores a rejected invoice and refreshes the rejected list', async () => 
     expect(screen.queryByText('FV/20')).not.toBeInTheDocument();
 });
 
-test('loads and shows invoice line amounts only when the row is expanded', () => {
+test('shows invoice line amounts immediately without expand or collapse controls', () => {
     (useQuery as unknown as jest.Mock).mockImplementation(query => {
         if (query === GetKsefInvoiceLines) {
             return {data: {ksefInvoiceLines: {currency: 'PLN', lines: [{
@@ -313,9 +313,8 @@ test('loads and shows invoice line amounts only when the row is expanded', () =>
     });
     render(<KsefImportPanel month="2026-11" onImported={onImported} />);
     fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
-    expect(useQuery).not.toHaveBeenCalledWith(GetKsefInvoiceLines, expect.anything());
-
-    fireEvent.click(screen.getByRole('button', {name: 'Pokaż pozycje'}));
+    expect(screen.queryByRole('button', {name: 'Pokaż pozycje'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Ukryj pozycje'})).not.toBeInTheDocument();
     expect(useQuery).toHaveBeenCalledWith(GetKsefInvoiceLines, {variables: {publicId: 'invoice'}});
     expect(screen.getByRole('table', {name: 'Pozycje faktury'})).toHaveTextContent('Usługa');
     expect(screen.getByText('10,01')).toBeInTheDocument();

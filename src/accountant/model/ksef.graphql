@@ -119,3 +119,7 @@ mutation StartKsefImport($input: KsefImportInput!) {
         ...KsefImportFields
     }
 }
+
+query GetKsefInvoiceHtml($publicId: UUID!) {
+    ksefInvoiceHtml(publicId: $publicId)
+}

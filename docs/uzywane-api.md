@@ -430,7 +430,11 @@ Lista jest grupowana według `documentDate` (daty dostawy/usługi) i sortowana r
 Etykieta różnic w nagłówku otwiera wspólny dialog scalania; `SaveCounterpartyWithConflict`
 zapisuje wynik z kontrolą równoczesnych zmian, a panel odświeża katalog kontrahentów.
 W widoku odrzuconych `RestoreKsefInvoice` przywraca fakturę do oczekujących.
-Po rozwinięciu faktury `GetKsefInvoiceLines` pobiera pozycje i kwoty netto, VAT oraz brutto.
+`GetKsefInvoiceLines` pobiera pozycje i kwoty netto, VAT oraz brutto od razu dla każdej widocznej faktury.
+Przycisk „Podgląd faktury KSeF” pobiera `GetKsefInvoiceHtml` dopiero po otwarciu spotlightu.
+Podgląd HTML/SVG jest generowany z tego samego układu stron co PDF i wyświetlany w izolowanej ramce.
+Dokumenty księgowe pobierają `ksefInvoicePublicId`; przycisk podglądu pojawia się tylko przy
+rzeczywistym powiązaniu ze źródłem KSeF, również w szczegółach dokumentu.
 Lista domyślnie pobiera faktury oczekujące na decyzję, w tym wymagające sprawdzenia.
 Filtry zaimportowanych i odrzuconych są stosowane na serwerze przed stronicowaniem.
 Widok zaimportowanych ogranicza listę według daty dokumentu księgowego do aktualnie wyświetlanego miesiąca.

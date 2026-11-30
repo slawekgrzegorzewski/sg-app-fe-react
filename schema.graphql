@@ -13,6 +13,7 @@ type Query {
     ksefImports: [KsefImport!]!
     ksefImportInvoices(importPublicId: UUID, page: Int! = 0, statuses: [KsefInvoiceStatus!], documentMonth: LocalDate): [KsefInvoice!]!
     ksefInvoiceXml(publicId: UUID!): KsefInvoiceXml!
+    ksefInvoiceHtml(publicId: UUID!): String!
     ksefInvoiceLines(publicId: UUID!): KsefInvoiceLines!
     companyLedger(yearMonth: YearMonth!): CompanyLedger!
     ledgerCalculationStrategies: [LedgerCalculationStrategy!]!
@@ -1366,6 +1367,7 @@ type KsefInvoiceXml {
 }
 
 type AccountingDocument {
+    ksefInvoicePublicId: UUID
     attachmentFileName: String
     counterpartyPublicId: UUID
     postedToLedger: Boolean!

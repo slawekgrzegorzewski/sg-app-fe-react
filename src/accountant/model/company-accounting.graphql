@@ -6,6 +6,7 @@ fragment LedgerCalculationParameterFields on NetAndVatPercentageParameters {
 }
 
 fragment AccountingDocumentFields on AccountingDocument {
+    ksefInvoicePublicId
     attachmentFileName
     counterpartyPublicId
     postedToLedger

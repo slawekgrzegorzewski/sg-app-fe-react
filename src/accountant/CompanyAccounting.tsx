@@ -27,6 +27,7 @@ import {counterpartyTaxIdKey, getPastedTaxId} from './utils/taxId';
 import {lookupVatRegistry} from './utils/vatRegistry';
 import {useCounterpartyConflict} from './settings/CounterpartyConflictDialog';
 import {AccountingDocumentAttachment} from './AccountingDocumentAttachment';
+import {KsefInvoicePreview} from './KsefInvoicePreview';
 import {KsefImportPanel} from './KsefImportPanel';
 import dayjs from 'dayjs';
 import Decimal from 'decimal.js';
@@ -729,6 +730,12 @@ export function CompanyAccounting() {
                                         aria-label={`Załącznik dokumentu ${document.documentNumber}`}
                                         sx={{width: {xs: '100%', sm: 280}, minWidth: 0, flexShrink: 0}}
                                     >
+                                        {document.ksefInvoicePublicId && (
+                                            <KsefInvoicePreview
+                                                publicId={document.ksefInvoicePublicId}
+                                                invoiceNumber={document.documentNumber}
+                                            />
+                                        )}
                                         <AccountingDocumentAttachment
                                             publicId={document.publicId}
                                             fileName={document.attachmentFileName}
@@ -787,6 +794,12 @@ export function CompanyAccounting() {
                                     </Box>
                                 ))}
                     </Stack>
+                        {selectedDocument?.ksefInvoicePublicId && (
+                            <KsefInvoicePreview
+                                publicId={selectedDocument.ksefInvoicePublicId}
+                                invoiceNumber={selectedDocument.documentNumber}
+                            />
+                        )}
                         {selectedDocument && (
                             <AccountingDocumentAttachment
                                 key={selectedDocument.publicId}
