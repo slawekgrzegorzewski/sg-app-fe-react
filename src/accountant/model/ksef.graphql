@@ -39,6 +39,18 @@ query GetKsefImportInvoices($importPublicId: UUID, $page: Int! = 0, $statuses: [
             taxId
             suggestedPublicId
         }
+        linesPreview {
+            currency
+            lines {
+                number
+                name
+                beforeCorrection
+                net
+                vat
+                gross
+                calculatedVat
+            }
+        }
         status
         reviewReason
         accountingDocumentPublicId
@@ -75,21 +87,6 @@ mutation RestoreKsefInvoice($publicId: UUID!) {
     restoreKsefInvoice(publicId: $publicId) {
         publicId
         status
-    }
-}
-
-query GetKsefInvoiceLines($publicId: UUID!) {
-    ksefInvoiceLines(publicId: $publicId) {
-        currency
-        lines {
-            number
-            name
-            beforeCorrection
-            net
-            vat
-            gross
-            calculatedVat
-        }
     }
 }
 

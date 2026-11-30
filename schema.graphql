@@ -1337,6 +1337,7 @@ type KsefInvoice {
     documentDate: LocalDate
     direction: KsefInvoiceDirection!
     counterparty: KsefCounterpartyPreview
+    linesPreview: KsefInvoiceLines
     publicId: UUID!
     ksefNumber: String!
     invoiceNumber: String!

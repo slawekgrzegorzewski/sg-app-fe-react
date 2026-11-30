@@ -5,7 +5,6 @@ import {
     ApproveKsefInvoice,
     CounterpartyKind,
     GetKsefImportInvoices,
-    GetKsefInvoiceLines,
     GetKsefImports,
     KsefCounterparties,
     KsefEnvironment,
@@ -299,14 +298,12 @@ test('restores a rejected invoice and refreshes the rejected list', async () => 
 
 test('shows invoice line amounts immediately without expand or collapse controls', () => {
     (useQuery as unknown as jest.Mock).mockImplementation(query => {
-        if (query === GetKsefInvoiceLines) {
-            return {data: {ksefInvoiceLines: {currency: 'PLN', lines: [{
-                number: '1', name: 'Usługa', net: '10.01', vat: '2.30', gross: '12.31', calculatedVat: true,
-            }]}}};
-        }
         if (query === GetKsefImportInvoices) {
             return {data: {ksefImportInvoices: [{
                 publicId: 'invoice', invoiceNumber: 'FV/1', status: KsefInvoiceStatus.Downloaded,
+                linesPreview: {currency: 'PLN', lines: [{
+                    number: '1', name: 'Usługa', net: '10.01', vat: '2.30', gross: '12.31', calculatedVat: true,
+                }]},
             }]}, refetch};
         }
         return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
@@ -315,7 +312,6 @@ test('shows invoice line amounts immediately without expand or collapse controls
     fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
     expect(screen.queryByRole('button', {name: 'Pokaż pozycje'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Ukryj pozycje'})).not.toBeInTheDocument();
-    expect(useQuery).toHaveBeenCalledWith(GetKsefInvoiceLines, {variables: {publicId: 'invoice'}});
     expect(screen.getByRole('table', {name: 'Pozycje faktury'})).toHaveTextContent('Usługa');
     expect(screen.getByText('10,01')).toBeInTheDocument();
     expect(screen.getByText('2,30 *')).toBeInTheDocument();

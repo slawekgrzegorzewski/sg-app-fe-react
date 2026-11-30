@@ -1,7 +1,5 @@
-import {useQuery} from '@apollo/client/react';
-import {Box, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography} from '@mui/material';
-import {GetKsefInvoiceLines, GetKsefInvoiceLinesQuery} from '../types';
-import {ErrorDisplay, LoadingIndicator} from '../application/components/QueryState';
+import {Alert, Box, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography} from '@mui/material';
+import {GetKsefImportInvoicesQuery} from '../types';
 
 function displayAmount(value: string | null | undefined) {
     if (value == null) {
@@ -11,18 +9,13 @@ function displayAmount(value: string | null | undefined) {
     return `${whole},${fraction.padEnd(2, '0')}`;
 }
 
-export function KsefInvoiceLinesPreview({publicId}: {publicId: string}) {
-    const {data, loading, error, refetch} = useQuery<GetKsefInvoiceLinesQuery>(
-            GetKsefInvoiceLines,
-            {variables: {publicId}});
-    if (loading && !data) {
-        return <LoadingIndicator label="Ładowanie pozycji faktury..." />;
+type LinesPreview = GetKsefImportInvoicesQuery['ksefImportInvoices'][number]['linesPreview'];
+
+export function KsefInvoiceLinesPreview({preview}: {preview: LinesPreview}) {
+    if (preview == null) {
+        return <Alert severity="warning">Nie udało się odczytać pozycji z XML faktury.</Alert>;
     }
-    if (error) {
-        return <ErrorDisplay error={error} onRetry={() => void refetch()} />;
-    }
-    const preview = data?.ksefInvoiceLines;
-    if (!preview?.lines.length) {
+    if (preview.lines.length === 0) {
         return <Typography variant="body2">Brak pozycji w XML faktury.</Typography>;
     }
 

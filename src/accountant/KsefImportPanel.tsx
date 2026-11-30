@@ -241,7 +241,7 @@ function KsefInvoiceRow({
                     Pobierz XML
                 </Button>
             </Stack>
-            <KsefInvoiceLinesPreview publicId={invoice.publicId} />
+            <KsefInvoiceLinesPreview preview={invoice.linesPreview} />
         </Stack>
     );
 }
