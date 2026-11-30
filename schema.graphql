@@ -1333,6 +1333,7 @@ type KsefCounterpartyPreview {
 }
 
 type KsefInvoice {
+    documentDate: LocalDate
     direction: KsefInvoiceDirection!
     counterparty: KsefCounterpartyPreview
     publicId: UUID!

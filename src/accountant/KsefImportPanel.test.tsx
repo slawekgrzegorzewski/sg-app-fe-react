@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
 import {KsefImportPanel} from './KsefImportPanel';
 import {
@@ -15,6 +15,7 @@ import {
     RejectKsefInvoice,
     RestoreKsefInvoice,
     SaveKsefConnection,
+    SaveCounterpartyWithConflict,
 } from '../types';
 
 jest.mock('@apollo/client/react', () => ({useApolloClient: jest.fn(), useMutation: jest.fn(), useQuery: jest.fn()}));
@@ -35,7 +36,7 @@ beforeEach(() => {
     configured = true;
     run = undefined;
     (useMutation as unknown as jest.Mock).mockImplementation(
-            mutation => [mutation === SaveKsefConnection ? save : start, {loading: false}]);
+            mutation => [mutation === SaveKsefConnection ? save : start, {loading: false, reset: jest.fn()}]);
     (useApolloClient as unknown as jest.Mock).mockReturnValue({query: jest.fn()});
     (useQuery as unknown as jest.Mock).mockImplementation(query => query === GetKsefImports
             ? {data: {ksefConnection: {configured, nip: '5265877635', environment: 'TEST'}, ksefImports: run ? [run] : []},
@@ -135,12 +136,12 @@ test('suggests a catalog match, compares data and lets the user choose KSeF data
     };
     (useMutation as unknown as jest.Mock).mockImplementation(operation => {
         if (operation === ApproveKsefInvoice) {
-            return [approve, {loading: false}];
+            return [approve, {loading: false, reset: jest.fn()}];
         }
         if (operation === RejectKsefInvoice) {
-            return [reject, {loading: false}];
+            return [reject, {loading: false, reset: jest.fn()}];
         }
-        return [start, {loading: false}];
+        return [start, {loading: false, reset: jest.fn()}];
     });
     (useQuery as unknown as jest.Mock).mockImplementation(query => {
         if (query === KsefCounterparties) {
@@ -158,7 +159,12 @@ test('suggests a catalog match, compares data and lets the user choose KSeF data
     fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
     const select = screen.getByRole('combobox', {name: 'Dane kontrahenta'});
     expect(select).toHaveTextContent('Firma z katalogu');
-    expect(screen.getByLabelText('Porównanie danych kontrahenta')).toHaveTextContent('Adres katalogowy');
+    expect(screen.queryByText('Różnice w danych kontrahenta')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Dane kontrahenta różnią się od bazy danych'}));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('region', {name: 'Istniejące dane'})).toHaveTextContent('Adres katalogowy');
+    expect(within(dialog).getByRole('region', {name: 'Nowe dane'})).toHaveTextContent('Adres z KSeF');
+    fireEvent.click(within(dialog).getByRole('button', {name: 'Anuluj'}));
     fireEvent.mouseDown(select);
     fireEvent.click(screen.getByRole('option', {name: 'Użyj danych z KSeF'}));
     fireEvent.click(screen.getByRole('button', {name: 'Importuj do księgowości'}));
@@ -186,12 +192,12 @@ test('imports checked invoices with their individual choices and keeps failures 
     const second = {...first, publicId: 'second', invoiceNumber: 'FV/11', ksefNumber: 'KSeF/11'};
     (useMutation as unknown as jest.Mock).mockImplementation(operation => {
         if (operation === ApproveKsefInvoice) {
-            return [approve, {loading: false}];
+            return [approve, {loading: false, reset: jest.fn()}];
         }
         if (operation === RejectKsefInvoice) {
-            return [reject, {loading: false}];
+            return [reject, {loading: false, reset: jest.fn()}];
         }
-        return [start, {loading: false}];
+        return [start, {loading: false, reset: jest.fn()}];
     });
     (useQuery as unknown as jest.Mock).mockImplementation(query => {
         if (query === KsefCounterparties) {
@@ -266,7 +272,7 @@ test('restores a rejected invoice and refreshes the rejected list', async () => 
         return {};
     });
     (useMutation as unknown as jest.Mock).mockImplementation(
-            operation => [operation === RestoreKsefInvoice ? restore : start, {loading: false}]);
+            operation => [operation === RestoreKsefInvoice ? restore : start, {loading: false, reset: jest.fn()}]);
     (useQuery as unknown as jest.Mock).mockImplementation((
             query,
             options) => {
@@ -315,4 +321,66 @@ test('loads and shows invoice line amounts only when the row is expanded', () =>
     expect(screen.getByText('10,01')).toBeInTheDocument();
     expect(screen.getByText('2,30 *')).toBeInTheDocument();
     expect(screen.getByText('12,31')).toBeInTheDocument();
+});
+
+
+test('groups invoices by delivery date in chronological order and keeps undated invoices last', () => {
+    (useQuery as unknown as jest.Mock).mockImplementation(query => {
+        if (query === GetKsefImportInvoices) {
+            return {data: {ksefImportInvoices: [
+                {publicId: 'one', invoiceNumber: 'FV/1', documentDate: '2026-10-30'},
+                {publicId: 'two', invoiceNumber: 'FV/2', documentDate: '2026-10-30'},
+                {publicId: 'three', invoiceNumber: 'FV/3', documentDate: '2026-11-02'},
+                {publicId: 'four', invoiceNumber: 'FV/4', documentDate: null},
+            ]}, refetch};
+        }
+        return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
+    });
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    const groups = screen.getAllByRole('region', {name: /2026-|Brak daty/});
+    expect(groups.map(group => group.getAttribute('aria-label'))).toEqual([
+        '2026-10-30', '2026-11-02', 'Brak daty',
+    ]);
+    expect(within(groups[0]).getByText('FV/1')).toBeInTheDocument();
+    expect(within(groups[0]).getByText('FV/2')).toBeInTheDocument();
+    expect(within(groups[0]).getByRole('heading')).toHaveTextContent('30.10.2026');
+});
+
+test('saves merged counterparty data and refreshes the catalogue without importing the invoice', async () => {
+    const reset = jest.fn();
+    const existing = {
+        publicId: 'matched', kind: CounterpartyKind.Supplier, name: 'Katalog',
+        address: 'Adres katalogu', taxId: '123', active: true,
+    };
+    const merge = jest.fn().mockResolvedValue({data: {saveCounterpartyWithConflict: {saved: existing}}});
+    (useMutation as unknown as jest.Mock).mockImplementation(operation => [
+        operation === SaveCounterpartyWithConflict ? merge : start, {loading: false, reset},
+    ]);
+    (useQuery as unknown as jest.Mock).mockImplementation(query => {
+        if (query === KsefCounterparties) {
+            return {data: {counterparties: [existing]}, refetch};
+        }
+        if (query === GetKsefImportInvoices) {
+            return {data: {ksefImportInvoices: [{
+                publicId: 'invoice', invoiceNumber: 'FV/1', direction: KsefInvoiceDirection.Purchase,
+                status: KsefInvoiceStatus.Downloaded,
+                counterparty: {name: 'KSeF', address: 'Adres KSeF', taxId: '123', suggestedPublicId: 'matched'},
+            }]}, refetch};
+        }
+        return {data: {ksefConnection: {configured: false}, ksefImports: []}, refetch, startPolling, stopPolling};
+    });
+    render(<KsefImportPanel month="2026-11" onImported={onImported} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Import z KSeF'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Dane kontrahenta różnią się od bazy danych'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Użyj istniejącego: adres kontrahenta'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Zapisz scalone dane'}));
+    await waitFor(() => expect(merge).toHaveBeenCalledWith({variables: {
+        publicId: 'matched',
+        input: {kind: CounterpartyKind.Supplier, name: 'KSeF', address: 'Adres katalogu', taxId: '123', active: true},
+        expected: {kind: CounterpartyKind.Supplier, name: 'Katalog', address: 'Adres katalogu', taxId: '123', active: true},
+    }}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
 });

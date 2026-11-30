@@ -1,6 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {useApolloClient, useMutation, useQuery} from '@apollo/client/react';
-import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
+import {Accordion, AccordionDetails, AccordionSummary, Alert, Button, Checkbox, Chip, FormControlLabel, MenuItem, Stack, TextField, Typography} from '@mui/material';
 import dayjs from 'dayjs';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import {
@@ -28,6 +28,7 @@ import {
 import {ErrorDisplay, LoadingIndicator} from '../application/components/QueryState';
 
 import {KsefInvoiceLinesPreview} from './KsefInvoiceLinesPreview';
+import {useCounterpartyConflict} from './settings/CounterpartyConflictDialog';
 
 const statusLabels = {
     [KsefImportStatus.Pending]: 'Oczekuje',
@@ -75,6 +76,7 @@ type KsefInvoiceRowProps = {
     onDownload: (publicId: string) => Promise<void>;
     decisionPending: boolean;
     downloading: boolean;
+    onCounterpartyRefresh: () => Promise<unknown>;
 };
 
 function KsefInvoiceRow({
@@ -88,8 +90,10 @@ function KsefInvoiceRow({
     onDownload,
     decisionPending,
     downloading,
+    onCounterpartyRefresh,
 }: KsefInvoiceRowProps) {
     const [linesOpen, setLinesOpen] = useState(false);
+    const conflict = useCounterpartyConflict();
     const linesId = useId();
     const preview = invoice.counterparty;
     const alternatives = availableCounterparties(invoice, counterparties);
@@ -99,9 +103,28 @@ function KsefInvoiceRow({
     const differences = preview && compared
             ? (['name', 'address', 'taxId'] as const).filter(field => preview[field].trim() !== compared[field].trim())
             : [];
-    const fieldLabels = {name: 'Nazwa', address: 'Adres', taxId: 'NIP / identyfikator'};
     const pending = invoice.status === KsefInvoiceStatus.Downloaded;
     const review = invoice.status === KsefInvoiceStatus.ReviewRequired;
+
+    async function reviewCounterparty() {
+        if (!preview || !compared) {
+            return;
+        }
+        const resolved = await conflict.review(
+                compared,
+                {
+                    kind: compared.kind,
+                    name: preview.name,
+                    address: preview.address,
+                    taxId: preview.taxId,
+                    active: true,
+                },
+                true);
+        if (resolved) {
+            onCounterpartyChange(resolved.publicId);
+            await onCounterpartyRefresh();
+        }
+    }
 
     return (
         <Stack
@@ -115,20 +138,34 @@ function KsefInvoiceRow({
                 p: 2,
             }}
         >
-            {canReject(invoice)
-                    ? (
-                        <FormControlLabel
-                            label={invoice.invoiceNumber}
-                            control={
-                                <Checkbox
-                                    checked={checked}
-                                    disabled={decisionPending}
-                                    onChange={(_, nextChecked) => onCheck(nextChecked)}
-                                />
-                            }
-                        />
-                    )
-                    : <Typography>{invoice.invoiceNumber}</Typography>}
+            <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
+                {canReject(invoice)
+                        ? (
+                            <FormControlLabel
+                                label={invoice.invoiceNumber}
+                                control={
+                                    <Checkbox
+                                        checked={checked}
+                                        disabled={decisionPending}
+                                        onChange={(_, nextChecked) => onCheck(nextChecked)}
+                                    />
+                                }
+                            />
+                        )
+                        : <Typography>{invoice.invoiceNumber}</Typography>}
+                {pending && compared && differences.length > 0 && (
+                    <Chip
+                        component="button"
+                        type="button"
+                        color="warning"
+                        label="Dane kontrahenta różnią się od bazy danych"
+                        disabled={decisionPending || conflict.loading}
+                        onClick={() => void reviewCounterparty()}
+                        sx={{maxWidth: '100%', height: 'auto', '& .MuiChip-label': {whiteSpace: 'normal', py: 1}}}
+                    />
+                )}
+            </Stack>
+            {conflict.dialog}
             <Typography variant="caption">{invoice.ksefNumber}</Typography>
             {pending && preview && (
                 <>
@@ -156,16 +193,6 @@ function KsefInvoiceRow({
                     <Typography variant="body2">
                         Dane z KSeF: {[preview.name, preview.address, preview.taxId].filter(Boolean).join(' · ') || 'brak'}
                     </Typography>
-                    {compared && differences.length > 0 && (
-                        <Stack spacing={0.5} aria-label="Porównanie danych kontrahenta">
-                            <Typography variant="body2" fontWeight={600}>Różnice w danych kontrahenta</Typography>
-                            {differences.map(field => (
-                                <Typography key={field} variant="body2">
-                                    {fieldLabels[field]}: KSeF „{preview[field] || 'brak'}” · katalog „{compared[field] || 'brak'}”
-                                </Typography>
-                            ))}
-                        </Stack>
-                    )}
                 </>
             )}
             {review && <Alert severity="warning">{invoice.reviewReason}</Alert>}
@@ -282,6 +309,13 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
             });
     const catalogueEntries = catalogue.data?.counterparties ?? [];
     const visibleInvoices = invoices.data?.ksefImportInvoices ?? [];
+    const invoiceGroups = new Map<string, Invoice[]>();
+    for (const invoice of visibleInvoices) {
+        const date = invoice.documentDate ?? '';
+        const group = invoiceGroups.get(date) ?? [];
+        group.push(invoice);
+        invoiceGroups.set(date, group);
+    }
     const selectableOnPage = visibleInvoices.filter(canReject);
     const selectedOnPage = selectableOnPage.filter(invoice => checkedInvoices.has(invoice.publicId)).length;
     const selectedInvoices = Array.from(checkedInvoices.values());
@@ -361,6 +395,14 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
             await refetch();
         } catch (failure) {
             setMessage(failure instanceof Error ? failure.message : 'Nie udało się uruchomić importu.');
+        }
+    }
+
+    async function refreshCounterparties() {
+        try {
+            await catalogue.refetch();
+        } catch {
+            setMessage('Nie udało się odświeżyć katalogu po scaleniu kontrahenta. Odśwież widok.');
         }
     }
 
@@ -683,24 +725,33 @@ export function KsefImportPanel({month, onImported}: KsefImportPanelProps) {
                         )}
                     </Stack>
                 )}
-                <Stack spacing={1} sx={{'& > :nth-child(even)': {bgcolor: 'action.hover'}}}>
-                    {visibleInvoices.map(invoice => (
-                        <KsefInvoiceRow
-                            key={invoice.publicId}
-                            invoice={invoice}
-                            counterparties={catalogueEntries}
-                            counterpartyPublicId={chooseCounterparty(invoice) ?? ''}
-                            onCounterpartyChange={publicId => setCounterpartyChoices(previous => ({
-                                ...previous,
-                                [invoice.publicId]: publicId,
-                            }))}
-                            checked={checkedInvoices.has(invoice.publicId)}
-                            onCheck={checked => checkInvoices([invoice], checked)}
-                            onDecision={decision => decide(decision, [invoice])}
-                            onDownload={download}
-                            decisionPending={decisionsDisabled}
-                            downloading={!!downloadingId}
-                        />
+                <Stack spacing={2}>
+                    {Array.from(invoiceGroups).map(([date, group]) => (
+                        <Stack key={date} spacing={1} component="section" aria-label={date || 'Brak daty'}>
+                            <Typography component="h3" variant="subtitle2">
+                                Data dokonania lub zakończenia dostawy towarów lub wykonania usługi:{' '}
+                                {date ? dayjs(date).format('DD.MM.YYYY') : 'Brak daty'}
+                            </Typography>
+                            {group.map(invoice => (
+                                <KsefInvoiceRow
+                                    key={invoice.publicId}
+                                    invoice={invoice}
+                                    counterparties={catalogueEntries}
+                                    counterpartyPublicId={chooseCounterparty(invoice) ?? ''}
+                                    onCounterpartyChange={publicId => setCounterpartyChoices(previous => ({
+                                        ...previous,
+                                        [invoice.publicId]: publicId,
+                                    }))}
+                                    checked={checkedInvoices.has(invoice.publicId)}
+                                    onCheck={checked => checkInvoices([invoice], checked)}
+                                    onDecision={decision => decide(decision, [invoice])}
+                                    onDownload={download}
+                                    decisionPending={decisionsDisabled}
+                                    downloading={!!downloadingId}
+                                    onCounterpartyRefresh={refreshCounterparties}
+                                />
+                            ))}
+                        </Stack>
                     ))}
                 </Stack>
                 {selectedId && (

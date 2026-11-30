@@ -426,6 +426,9 @@ Panel na stronie księgowości firmy korzysta z uwierzytelnionego `/graphql`:
 `DownloadKsefInvoiceXml` (oryginalny XML), `SaveKsefConnection` (zapis połączenia domeny)
 i `DeleteKsefConnection` (usunięcie połączenia domeny). Panel pobiera katalog przez
 `KsefCounterparties` i zapisuje decyzję przez `ApproveKsefInvoice` lub `RejectKsefInvoice`.
+Lista jest grupowana według `documentDate` (daty dostawy/usługi) i sortowana rosnąco na serwerze przed stronicowaniem.
+Etykieta różnic w nagłówku otwiera wspólny dialog scalania; `SaveCounterpartyWithConflict`
+zapisuje wynik z kontrolą równoczesnych zmian, a panel odświeża katalog kontrahentów.
 W widoku odrzuconych `RestoreKsefInvoice` przywraca fakturę do oczekujących.
 Po rozwinięciu faktury `GetKsefInvoiceLines` pobiera pozycje i kwoty netto, VAT oraz brutto.
 Lista domyślnie pobiera faktury oczekujące na decyzję, w tym wymagające sprawdzenia.
