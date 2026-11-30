@@ -90,7 +90,7 @@ export type ImportType = 'debit' | 'credit' | 'transfer' | 'ignore';
 
 export type PossibleImports = Record<Extract<ImportType, 'debit' | 'credit'>, BillingElementToImport | null> &
     Record<Extract<ImportType, 'transfer'>, TransferToImport | null> &
-    Record<Extract<ImportType, 'ignore'>, TransactionsToIgnore | null>;
+    Record<Extract<ImportType, 'ignore'>, boolean>;
 
 function isValidTransfer(transfer: null) {
     let validTransfer = false;
@@ -120,7 +120,7 @@ export function BankTransactionsToImportPicker({
         debit: null,
         credit: null,
         transfer: null,
-        ignore: null,
+        ignore: false,
     });
 
     function onBankTransactionToImportClicked(accounts: Account[], bankTransactionToImport: BankTransactionToImport) {
@@ -289,6 +289,9 @@ export function BankTransactionsToImportPicker({
         let ignore: TransactionsToIgnore | 'not possible' | null = null;
 
         newBankTransactionsToImport.forEach(transaction => {
+            if (transaction.debit === 0 && transaction.credit === 0) {
+                return;
+            }
             const sourceAccount = transaction.sourceAccountPublicId
                 ? findAccount(accounts, transaction.sourceAccountPublicId)
                 : null;
@@ -318,10 +321,10 @@ export function BankTransactionsToImportPicker({
                     ? null
                     : expense,
             transfer: isValidTransfer(transfer) ? transfer : null,
-            ignore:
-                ignore === 'not possible' || ignore === null || (ignore as TransactionsToIgnore).balance.amount !== 0
-                    ? null
-                    : ignore,
+            ignore: newBankTransactionsToImport.length > 0
+                && (newBankTransactionsToImport.every(transaction => transaction.debit === 0 && transaction.credit === 0)
+                    || (ignore !== 'not possible' && ignore !== null
+                        && (ignore as TransactionsToIgnore).balance.amount === 0)),
         });
     }
 
@@ -610,7 +613,10 @@ export function BankTransactionsToImportPicker({
                                     })
                                 }
                             >
-                                Anuluj wzajemnie
+                                {selectedBankAccountTransactionsToImport.every(
+                                        transaction => transaction.debit === 0 && transaction.credit === 0)
+                                        ? 'Ignoruj'
+                                        : 'Anuluj wzajemnie'}
                             </Button>
                         )}
                         {numberOfSelectedTransactions > 0 && (

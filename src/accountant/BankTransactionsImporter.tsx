@@ -255,8 +255,14 @@ export function BankTransactionsImporter({onRefetch}: BankTransactionsImporterPr
                 return (
                     <ConfirmationDialog
                         companionObject={transactionsToMutuallyCancelPublicId}
-                        title={'Na pewno anulować wzajemnie zaznaczone transakcje?'}
-                        message={'Na pewno anulować wzajemnie zaznaczone transakcje?'}
+                        title={selectedBankAccountTransactionsToImport.every(
+                                transaction => transaction.debit === 0 && transaction.credit === 0)
+                                    ? 'Zignorować zaznaczone transakcje?'
+                                    : 'Na pewno anulować wzajemnie zaznaczone transakcje?'}
+                        message={selectedBankAccountTransactionsToImport.every(
+                                transaction => transaction.debit === 0 && transaction.credit === 0)
+                                    ? 'Transakcje zostaną rozliczone bez zmiany salda kont.'
+                                    : 'Na pewno anulować wzajemnie zaznaczone transakcje?'}
                         open={true}
                         onConfirm={(entity: string[]) => {
                             const variables = {

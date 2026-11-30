@@ -91,6 +91,12 @@ Mutacje:
 - skarbonki: `CreatePiggyBank`, `UpdatePiggyBank`, `DeletePiggyBank`;
 - ustawienia: `UpdateAccountantSettings`.
 
+Transakcje z zerowym obciążeniem i uznaniem (np. walidacja karty) można zaznaczyć
+również bez przypisanego konta. Dla zestawu takich pozycji importer udostępnia akcję
+„Ignoruj”, która po potwierdzeniu korzysta z `MutuallyCancel` i rozlicza je bez zmiany
+sald. Po dodaniu pozycji z niezerową kwotą nadal obowiązują reguły zerowego bilansu
+akcji „Anuluj wzajemnie”; pozycje zerowe nie wpływają na wyliczane kwoty.
+
 Aplikacja kliencka nie komunikuje się bezpośrednio z zewnętrznymi API banków. Rozpoczęcie zgody, jej potwierdzenie oraz pobranie danych bankowych są zlecane własnemu serwerowi przez GraphQL.
 
 #### Kostki

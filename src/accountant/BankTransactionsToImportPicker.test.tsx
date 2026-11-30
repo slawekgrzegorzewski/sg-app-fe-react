@@ -59,4 +59,107 @@ describe('BankTransactionsToImportPicker', () => {
             },
         });
     });
+
+    it.each([
+        [null, null],
+        [account.publicId, null],
+        [null, account.publicId],
+        [account.publicId, account.publicId],
+    ])('allows ignoring a zero transaction with accounts %s / %s', async (
+            sourceAccountPublicId,
+            destinationAccountPublicId) => {
+        const user = userEvent.setup();
+        const onClose = jest.fn();
+        const zeroTransaction = {
+            ...transaction,
+            description: 'Openai: Openai',
+            debit: 0,
+            sourceAccountPublicId,
+            destinationAccountPublicId,
+        } as BankTransactionToImport;
+        render(
+                <BankTransactionsToImportPicker
+                    accounts={[account]}
+                    bankTransactions={[zeroTransaction]}
+                    onClose={onClose}
+                />);
+
+        const transactionButton = screen.getByRole('button', {name: 'Transakcja Openai: Openai'});
+        await user.click(transactionButton);
+
+        expect(transactionButton).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.queryByRole('button', {name: 'Utwórz dochód'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Utwórz wydatek'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /transfer/i})).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', {name: 'Ignoruj'}));
+        expect(onClose).toHaveBeenCalledWith({
+            selectedBankTransactions: [zeroTransaction],
+            importDecision: {importType: 'mutuallyIgnore'},
+        });
+
+        await user.click(transactionButton);
+        expect(screen.queryByRole('button', {name: 'Ignoruj'})).not.toBeInTheDocument();
+    });
+
+    it('does not allow ignoring a nonzero balance when a zero transaction is selected', async () => {
+        const user = userEvent.setup();
+        const zeroTransaction = {
+            ...transaction,
+            id: 2,
+            description: 'Walidacja karty',
+            sourceAccountPublicId: null,
+            debit: 0,
+        } as BankTransactionToImport;
+        render(
+                <BankTransactionsToImportPicker
+                    accounts={[account]}
+                    bankTransactions={[transaction, zeroTransaction]}
+                    onClose={jest.fn()}
+                />);
+        await user.click(screen.getByRole('button', {name: 'Transakcja Walidacja karty'}));
+        await user.click(screen.getByRole('button', {name: 'Transakcja Zakupy spożywcze'}));
+
+        expect(screen.getByText('Wybrano: 2 z 2')).toBeVisible();
+        expect(screen.queryByRole('button', {name: 'Ignoruj'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Anuluj wzajemnie'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Utwórz wydatek'})).toBeVisible();
+    });
+
+
+    it('preserves mutual cancellation for balanced transactions including a zero transaction', async () => {
+        const user = userEvent.setup();
+        const onClose = jest.fn();
+        const creditTransaction = {
+            ...transaction,
+            id: 2,
+            description: 'Zwrot',
+            sourceAccountPublicId: null,
+            destinationAccountPublicId: account.publicId,
+            debit: 0,
+            credit: transaction.debit,
+        } as BankTransactionToImport;
+        const zeroTransaction = {
+            ...transaction,
+            id: 3,
+            description: 'Walidacja',
+            sourceAccountPublicId: null,
+            debit: 0,
+        } as BankTransactionToImport;
+        render(
+                <BankTransactionsToImportPicker
+                    accounts={[account]}
+                    bankTransactions={[transaction, creditTransaction, zeroTransaction]}
+                    onClose={onClose}
+                />);
+        await user.click(screen.getByRole('button', {name: 'Transakcja Zakupy spożywcze'}));
+        await user.click(screen.getByRole('button', {name: 'Transakcja Zwrot'}));
+        expect(screen.getByRole('button', {name: 'Anuluj wzajemnie'})).toBeVisible();
+        await user.click(screen.getByRole('button', {name: 'Transakcja Walidacja'}));
+        await user.click(screen.getByRole('button', {name: 'Anuluj wzajemnie'}));
+        expect(onClose).toHaveBeenCalledWith({
+            selectedBankTransactions: [transaction, creditTransaction, zeroTransaction],
+            importDecision: {importType: 'mutuallyIgnore'},
+        });
+    });
+
 });
